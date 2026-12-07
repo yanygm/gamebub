@@ -23,7 +23,6 @@ const ALERT_HYSTERESIS: i32 = 3;
 pub struct PowerManager {
     monitor_timer: Option<EspTimer<'static>>,
     alerts: [bool; ALERT_LEVELS.len()],
-    shutting_down: bool,
 }
 
 impl PowerManager {
@@ -31,7 +30,6 @@ impl PowerManager {
         PowerManager {
             monitor_timer: None,
             alerts: [true; ALERT_LEVELS.len()],
-            shutting_down: false,
         }
     }
 
@@ -41,10 +39,8 @@ impl PowerManager {
 
     fn init(&mut self, device: &mut Device) {
         let battery_level = device.fuel_gauge.get_battery_level().ok();
-        let charging = device.get_battery_is_charging();
         ui::send(ui::Message::BatteryStatus {
-            level: battery_level,
-            charging,
+            level: battery_level.unwrap_or(0.),
         });
     }
 
@@ -53,7 +49,6 @@ impl PowerManager {
         let mut device = Device::lock();
         let battery_level = device.fuel_gauge.get_battery_level().ok();
         let vbus = device.get_vbus_pgood();
-        let charging = device.get_battery_is_charging();
         let battery_voltage = device.fuel_gauge.get_battery_voltage().ok();
         drop(device);
 
@@ -71,26 +66,28 @@ impl PowerManager {
             }
             if fire {
                 ui::send(ui::Message::Notification(ui::Notification::new_alert(
-                    "Low battery".into(),
+                    "电量低".into(),
                 )));
             }
         }
 
         if let Some(battery_voltage) = battery_voltage {
-            if battery_voltage <= CUTOFF_VOLTAGE && !vbus && !self.shutting_down {
-                self.shutting_down = true;
+            if battery_voltage <= CUTOFF_VOLTAGE && !vbus {
                 log::warn!("Battery critically low, powering off");
                 ui::send(ui::Message::Notification(ui::Notification::new_alert(
-                    "Critically low battery!\nShutting down...".into(),
+                    "电量极低！\n正在关机...".into(),
                 )));
+
+                std::thread::sleep(Duration::from_secs(3));
+
+                crate::core::CoreManager::lock().prepare_for_power_off();
                 led::LedController::set_behavior(LedBehavior::BATTERY_CRITICAL);
-                crate::worker::send(crate::worker::Message::BatteryCriticalShutdown);
+                Device::lock().power_off();
             }
         }
 
         ui::send(ui::Message::BatteryStatus {
-            level: battery_level,
-            charging,
+            level: battery_level.unwrap_or(0.),
         });
     }
 

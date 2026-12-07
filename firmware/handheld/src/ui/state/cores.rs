@@ -38,7 +38,7 @@ impl Model for FileListModel {
 
         if name.is_empty() {
             return Some(crate::ui::slint::FileListEntry {
-                name: SharedString::from("[No Selection]"),
+                name: SharedString::from("[未选择]"),
                 icon: FileIcon::Nope,
             });
         }
@@ -99,7 +99,7 @@ impl UiState {
                 .borrow()
                 .root
                 .unwrap()
-                .invoke_set_title("Cores".into());
+                .invoke_set_title("核心".into());
             worker::send(worker::Message::CoreFileCancelled);
         });
     }
@@ -150,7 +150,7 @@ impl UiState {
 
         let root = self.root.unwrap();
         let backend = root.global::<Backend>();
-        root.invoke_set_title(format!("Select {label}").into());
+        root.invoke_set_title(format!("选择{label}").into());
         backend.set_core_file_select_label(label.into());
         backend.set_core_file_select_list(slint::ModelRc::default());
         backend.set_core_file_select_index(-1);
@@ -257,7 +257,7 @@ impl UiState {
     pub fn cores_set_error(&mut self, error: String) {
         let root = self.root.unwrap();
         let backend = root.global::<Backend>();
-        root.invoke_set_title("Cores".into());
+        root.invoke_set_title("核心".into());
         backend.set_core_error(error.into());
         backend.set_core_subscreen(CoreSubscreen::Error);
         root.invoke_set_screen(ScreenId::Cores);

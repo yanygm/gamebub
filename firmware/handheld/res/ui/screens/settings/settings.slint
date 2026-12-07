@@ -5,7 +5,7 @@ import { SettingsListView } from "components.slint";
 import { ControlHint } from "../../components/control_hint.slint";
 
 export component SettingsScreen inherits ScreenBase {
-    title: "Settings";
+    title: "设置";
     forward-focus: list;
 
     in property <[SettingEntry]> entries: Backend.settings;
@@ -45,12 +45,12 @@ export component SettingsScreen inherits ScreenBase {
                 alignment: space-between;
 
                 ControlHint {
-                    label: "Back";
+                    label: "返回";
                     button: "b";
                 }
 
                 ControlHint {
-                    label: "Select";
+                    label: "选择";
                     button: "a";
                 }
             }

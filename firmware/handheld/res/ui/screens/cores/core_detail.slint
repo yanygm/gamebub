@@ -35,8 +35,8 @@ export component CoreDetails {
                     horizontal-alignment: right;
                     font-weight: 800;
                     text: ( //
-                            "Name:" + //
-                            "\nAuthor:" //
+                            "名称：" + //
+                            "\n作者：" //
                         );
                 }
 
@@ -53,7 +53,7 @@ export component CoreDetails {
             Rectangle { }
 
             btn-core-run := Button {
-                text: "Run Core";
+                text: "运行核心";
                 on-down => {
                     btn-back.focus();
                     accept
@@ -64,7 +64,7 @@ export component CoreDetails {
             }
 
             btn-back := Button {
-                text: "Back";
+                text: "返回";
                 on-up => {
                     btn-core-run.focus();
                     accept

@@ -1,0 +1,92 @@
+# 本地整合说明（相对上游 v1.1-beta）
+
+本分支在上游 `elipsitz/gamebub` `v1.1-beta`（固件 v1.1.0）基础上，整合了三处本地成果：
+
+| 部分 | 来源 | 内容 |
+|---|---|---|
+| 固件 | `/Volumes/Data/handheld`（`yanygm/handheld` main） | 中文 UI（Fusion Pixel CJK 字体）、UI 文案中文化、v1.1.0-beta5 版本号、CJK 构建脚本 |
+| FPGA 基础 + NES 核心 | `neutralinsomniac/gamebub` @ aee01835（tag 0.2.3）+ 本地增强 | 外部核心机制（SNES/PSX/NES）、NES 点对点缩放（1x–4x）、10 种中文卡带 mapper |
+| MegaDrive 核心 | `/Volumes/Data/gamebub-md`（`yanygm-MegaDrive` 移植） | MiSTer Nuked-MD 移植到 Game Bub 新框架 |
+
+固件中文部分的完整清单见 `firmware/handheld/LOCAL_CHANGES.md` 与 `UI_TEXT_ZH_CN.md`。
+NES 增强的完整清单见 `fpga/LOCAL_CHANGES.md`（如有）与下文。
+
+---
+
+## 1. 为什么 FPGA 以 neutralinsomniac fork 为基底
+
+上游 `v1.1-beta` 的 `fpga/` 不含外部核心机制（无 `cores/` 目录），且 `fpga/verilog/hdmi` 子模块为空。
+`neutralinsomniac/gamebub` 的 `framework/` 与上游 `v1.1-beta` **逐字节一致**，但增加了外部核心加载机制和
+SNES/PSX/NES 三个外部核心，并带完整的 HDMI 子模块。因此直接用它替换 `fpga/`，既保留官方框架兼容性，
+又获得加载外部核心的能力。
+
+---
+
+## 2. NES 核心增强（已完成并验证）
+
+- `fpga/src/main/scala/net/gamebub/core/nes/NesVideoFilter.scala`：3-bit `zoom` 位域（寄存器 0x002C 的 bit5:3），
+  1x=256×240 / 2x=512×480 / 3x、4x 裁切行居中；点对点模式 `stepX==stepY==1/zoom`，关闭插值与 CRT 效果。
+- `fpga/src/main/scala/net/gamebub/core/nes/HandheldNes.scala`：`videoReg` 从 3 bit 扩到 6 bit。
+- `fpga/cores/nes/settings.json`：复用 id 11 原 `Mask Type` 为 `Pixel Perfect Zoom`（固件上限 16 项，不能新增）。
+- `fpga/src/main/scala/net/gamebub/core/nes/NesVideoFilterSpec.scala`：新增测试。
+- 中文 mapper：在 `generic.sv`（mapper 177/240/241/242）与 `MMC3.sv`（198/199/245/249）中补齐 10 种，
+  覆盖本地 1272 个 ROM 中缺失 143 个里的 107 个（75%）；`cart.sv` 补齐 enable 位。
+
+验证：`./mill -i root.compile` 通过；缩放测试全部通过（尺寸 1/1、LCD 4/4、HDMI+越界 2/2）。
+未实现的 36 个 ROM（mapper 176/178/248/252/253 + 1 个 UNIF）见 NES 项目的 `LOCAL_CHANGES.md`。
+
+---
+
+## 3. MegaDrive 核心移植到新框架（本次整合的主要适配工作）
+
+MD 核心原基于更早的框架（`InputV0`/`LcdZoomV0` 接口），已适配到新框架：
+
+1. 复制 MD 核心文件：
+   - `fpga/src/main/scala/net/gamebub/core/megadrive/`（5 个 Chisel glue 文件）
+   - `fpga/src/main/scala/megadrive/MegadriveCore.scala`
+   - `fpga/verilog/megadrive/`（86 个 MiSTer Nuked-MD RTL 文件）
+   - `fpga/cores/megadrive/`（core.json / files.json / settings.json）
+2. 新增 `fpga/src/main/scala/net/gamebub/framework/interface/LcdZoomV0.scala`（MD 核心 `oneX` 偏好所需）。
+3. 将 `HandheldMegadrive.scala` 的 `input` 从旧 `InputV0` 改为新框架支持的 `InputBasicV0`
+   （`Buttons` 字段完全相同，`ButtonFilter` 同步替换）。
+4. `fpga/Makefile`：加入 `megadrive` bitstream 目标与 `package-megadrive` 打包目标。
+5. `fpga/scripts/build_core.py`：加入 MD 的 `CORE_FILES` 条目（MiSTer RTL 依赖闭包）、
+   `is_megadrive` 时序签收 hook 与 bitstream build tag；复制 `fpga/scripts/vivado_make.py`
+   （无 GNU make 的 Windows 工具链回退路径）。
+
+验证：`./mill -i root.compile` 通过（198 个 Scala 源文件）；
+`HandheldTop ... net.gamebub.core.megadrive.HandheldMegadrive 4` elaborate 成功（生成 39 个 SV 文件）；
+NES 核心 elaborate 同样成功（37 个 SV 文件）。
+
+---
+
+## 4. 构建方式
+
+```sh
+# Chisel -> SystemVerilog（纯开源工具链，无需 Vivado）
+cd fpga
+./mill -i root.runMain platform.handheld.HandheldTop \
+    net.gamebub.core.megadrive.HandheldMegadrive 4 --target-dir=build/megadrive
+./mill -i root.runMain platform.handheld.HandheldTop \
+    net.gamebub.core.nes.HandheldNes 4 --target-dir=build/nes
+
+# 完整 bitstream（需 Vivado 2025.1+，Artix-7 XC7A100T）
+cd fpga
+make megadrive          # build/megadrive/megadrive.bit
+make nes                # build/nes/nes.bit
+make package-megadrive package-nes   # SD 卡核心包
+```
+
+固件构建：`cd firmware/handheld && bash build_fusion_pixel_full.sh --release --features=rev4`。
+注意 Fusion Pixel 字体由 `res/fonts/.gitignore` 排除，需先运行 `download_fusion_pixel_font.sh` 获取。
+
+---
+
+## 5. 已知限制
+
+- **无 Vivado 环境下无法综合出 `.bit`**：当前 macOS 环境只完成了 Chisel elaborate 级验证，
+  完整布局布线与时序收敛需在 Linux/Windows + Vivado 下完成。
+- MD 核心上游作者标注为「initial, unverified port」：卡带桥接、DTACK 时序、视频帧捕获、SDRAM 读取相位
+  仍需实机调试。时序签收 hook 会在时序为负时主动报错，避免流出边际时序的 bitstream。
+- `NesVideoFilterSpec` 之外的完整测试套件中 `ARM7TDMISpec`（GBA CPU）有 13 个失败，
+  为上游基线已有问题，与本次整合无关。

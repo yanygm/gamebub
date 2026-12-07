@@ -61,7 +61,7 @@ export component MainMenuScreen inherits ScreenBase {
                 btn-cart := Button {
                     width: (parent.width - 4px) / 2;
                     height: 25% * root.height;
-                    text: "Run Cartridge";
+                    text: "运行卡带";
                     on-right => {
                         if Backend.sdcard-mounted {
                             btn-cores.focus();
@@ -82,7 +82,7 @@ export component MainMenuScreen inherits ScreenBase {
                 btn-cores := Button {
                     width: (parent.width - 4px) / 2;
                     height: 25% * root.height;
-                    text: Backend.sdcard-mounted ? "Cores" : "No microSD card";
+                    text: Backend.sdcard-mounted ? "核心" : "未检测到 microSD 卡";
                     disabled: !Backend.sdcard-mounted;
                     on-left => {
                         btn-cart.focus();
@@ -104,7 +104,7 @@ export component MainMenuScreen inherits ScreenBase {
                 spacing: 4px;
 
                 btn-settings := Button {
-                    text: "Settings";
+                    text: "设置";
                     width: (parent.width - 4px) / 2;
                     height: 15% * root.height;
                     on-up => {
@@ -123,7 +123,7 @@ export component MainMenuScreen inherits ScreenBase {
                 }
 
                 btn-tools := Button {
-                    text: "Tools";
+                    text: "工具";
                     width: (parent.width - 4px) / 2;
                     height: 15% * root.height;
                     on-up => {

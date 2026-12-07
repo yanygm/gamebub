@@ -51,11 +51,11 @@ const SETTING_GB_COLOR_PALETTE: u16 = 3;
 
 #[derive(Debug, Error)]
 pub enum GameboyError {
-    #[error("unsupported cartridge type {0}")]
+    #[error("不支持的卡带类型 {0}")]
     UnsupportedCartridgeType(u8),
-    #[error("I/O error")]
+    #[error("I/O 错误")]
     IoError(#[from] std::io::Error),
-    #[error("FPGA error")]
+    #[error("FPGA 错误")]
     FpgaError(#[from] crate::device::drivers::fpga::Error),
 }
 
@@ -125,7 +125,7 @@ impl Gameboy {
                 },
                 CoreFile {
                     id: FILE_SAVE,
-                    label: "Save".try_into().unwrap(),
+                    label: "存档".try_into().unwrap(),
                     extensions: ["sav".try_into().unwrap()].into_iter().collect(),
                     filename: None,
 
@@ -186,7 +186,7 @@ impl Gameboy {
             settings: [
                 CoreSetting {
                     id: SETTING_GB_MODE,
-                    label: "Enable GB Mode".into(),
+                    label: "启用 GB 模式".into(),
                     address: 0xFFFF_FFFF,
                     mask: 0,
                     default: 0,
@@ -194,12 +194,12 @@ impl Gameboy {
                 },
                 CoreSetting {
                     id: SETTING_GBC_COLOR_CORRECTIONS,
-                    label: "GBC Color Corrections".into(),
+                    label: "GBC 色彩校正".into(),
                     address: 0xFFFF_FFFF,
                     mask: 0,
                     default: 1,
                     inner: CoreSettingType::List {
-                        items: ["None", "GBC", "GBA", "GBA SP"]
+                        items: ["无", "GBC", "GBA", "GBA SP"]
                             .iter()
                             .enumerate()
                             .map(|(i, &x)| CoreSettingListItem {
@@ -211,12 +211,12 @@ impl Gameboy {
                 },
                 CoreSetting {
                     id: SETTING_GB_COLOR_PALETTE,
-                    label: "GB Color Palette".into(),
+                    label: "GB 调色板".into(),
                     address: 0xFFFF_FFFF,
                     mask: 0,
                     default: 1,
                     inner: CoreSettingType::List {
-                        items: ["Grayscale", "DMG Green", "GB Pocket"]
+                        items: ["灰度", "DMG 绿", "GB Pocket"]
                             .iter()
                             .enumerate()
                             .map(|(i, &x)| CoreSettingListItem {

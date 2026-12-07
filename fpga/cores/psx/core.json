@@ -1,0 +1,101 @@
+{
+  "min_firmware": "1.1.0-beta.5",
+  "metadata": {
+    "id": "jeremy.PSX",
+    "name": "PlayStation",
+    "author": "jeremy",
+    "description": "MiSTer PlayStation port with on-demand disc streaming, memory cards, save states, CRT filter, and dock support",
+    "version": "0.2.3",
+    "license": "GPL-2.0-only"
+  },
+  "bitstreams": [
+    {
+      "target": "gamebub_rev4",
+      "filename": "psx_rev4.bit"
+    }
+  ],
+  "hardware": {
+    "cartridge_enable": "no"
+  },
+  "firmware_features": "0x0024",
+  "statistics": [
+    {
+      "label": "SDRAM row hits",
+      "address": "0x1008"
+    },
+    {
+      "label": "SDRAM row conflicts",
+      "address": "0x100C"
+    },
+    {
+      "label": "disc sectors",
+      "address": "0x1010"
+    },
+    {
+      "label": "disc read errors",
+      "address": "0x1014"
+    },
+    {
+      "label": "worst disc wait",
+      "address": "0x1018",
+      "percent_of": "0x3719D"
+    },
+    {
+      "label": "core errors",
+      "address": "0x101C"
+    },
+    {
+      "label": "CPU fetch address",
+      "address": "0x1020"
+    },
+    {
+      "label": "display",
+      "address": "0x1024"
+    },
+    {
+      "label": "disc reader",
+      "address": "0x1028"
+    },
+    {
+      "label": "last disc LBA",
+      "address": "0x102C"
+    },
+    {
+      "label": "vertical display range",
+      "address": "0x1030"
+    },
+    {
+      "label": "MDEC status",
+      "address": "0x1034"
+    },
+    {
+      "label": "DMA state",
+      "address": "0x1038"
+    },
+    {
+      "label": "CPU/DMA flags",
+      "address": "0x103C"
+    },
+    {
+      "label": "horizontal range",
+      "address": "0x1040"
+    },
+    {
+      "label": "display position",
+      "address": "0x1044"
+    },
+    {
+      "label": "scanout underruns",
+      "address": "0x1048"
+    },
+    {
+      "label": "save states",
+      "address": "0x14"
+    },
+    {
+      "label": "last save/load time",
+      "address": "0x104C",
+      "percent_of": "0x20492D7"
+    }
+  ]
+}

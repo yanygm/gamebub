@@ -5,13 +5,13 @@ import { ControlHint } from "../../components/control_hint.slint";
 
 export component ToolsScreen inherits ScreenBase {
     in property <[string]> tools: [
-        "Mount SD Card over USB",
-        "FlashGBX Cartridge Backup / Restore",
-        "Debug battery info"
+        "通过 USB 挂载 SD 卡",
+        "FlashGBX 卡带备份 / 恢复",
+        "调试电池信息"
     ];
     private property <int> selected-tool: -1;
 
-    title: "Tools";
+    title: "工具";
     forward-focus: i-focus-scope;
 
     i-focus-scope := FocusScope {
@@ -47,12 +47,12 @@ export component ToolsScreen inherits ScreenBase {
                 alignment: space-between;
 
                 ControlHint {
-                    label: "Back";
+                    label: "返回";
                     button: "b";
                 }
 
                 ControlHint {
-                    label: "Select";
+                    label: "选择";
                     button: "a";
                 }
             }
@@ -77,16 +77,16 @@ export component ToolsScreen inherits ScreenBase {
 
             if Backend.sdcard-mounted: Text {
                 horizontal-alignment: center;
-                text: "Now exposing the SD card as USB drive";
+                text: "正在将 SD 卡作为 USB 驱动器共享";
             }
 
             if !Backend.sdcard-mounted: Text {
                 horizontal-alignment: center;
-                text: "Error: no SD card mounted";
+                text: "错误：未挂载 SD 卡";
             }
 
             ControlHint {
-                label: "Exit";
+                label: "退出";
                 button: "home";
                 y: root.height - self.height - 8px;
             }
@@ -108,11 +108,11 @@ export component ToolsScreen inherits ScreenBase {
             }
             Text {
                 horizontal-alignment: center;
-                text: "Cartridge Backup and Restore Mode\n\nConnect Game Bub to a computer running FlashGBX\nSee the User Guide for more information";
+                text: "卡带备份与恢复模式\n\n将 Game Bub 连接到运行 FlashGBX 的电脑\n更多信息请参阅用户指南";
             }
 
             ControlHint {
-                label: "Exit";
+                label: "退出";
                 button: "home";
                 y: root.height - self.height - 8px;
             }
@@ -137,7 +137,7 @@ export component ToolsScreen inherits ScreenBase {
                 y: 8px;
                 horizontal-alignment: center;
                 font-weight: 800;
-                text: "Battery Info";
+                text: "电池信息";
             }
 
             HorizontalLayout {
@@ -150,11 +150,11 @@ export component ToolsScreen inherits ScreenBase {
                     width: 45%;
                     horizontal-alignment: right;
                     text: ( //
-                            "Charging:" + //
-                            "\nVBUS Good:" + //
-                            "\nVoltage:" + //
-                            "\nLevel:" + //
-                            "\nCurrent:" //
+                            "充电中：" + //
+                            "\nVBUS 正常：" + //
+                            "\n电压：" + //
+                            "\n电量：" + //
+                            "\n电流：" //
                         );
                 }
 
@@ -162,8 +162,8 @@ export component ToolsScreen inherits ScreenBase {
                     width: 45%;
                     horizontal-alignment: left;
                     text: ( //
-                            "\{info.is-charging ? "yes" : "no"}" + //
-                            "\n\{info.vbus-pgood ? "yes" : "no"}" + //
+                            "\{info.is-charging ? "是" : "否"}" + //
+                            "\n\{info.vbus-pgood ? "是" : "否"}" + //
                             "\n\{info.voltage.to-fixed(2)} V" + //
                             "\n\{info.level.to_fixed(2)}%" + //
                             "\n\{info.current.to-fixed(3)} A" //
@@ -172,7 +172,7 @@ export component ToolsScreen inherits ScreenBase {
             }
 
             ControlHint {
-                label: "Back";
+                label: "返回";
                 button: "b";
                 y: root.height - self.height - 8px;
             }

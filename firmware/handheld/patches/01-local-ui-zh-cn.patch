@@ -1,0 +1,1444 @@
+diff --git a/UI_TEXT_ZH_CN.md b/UI_TEXT_ZH_CN.md
+new file mode 100644
+index 0000000..9aeab21
+--- /dev/null
++++ b/UI_TEXT_ZH_CN.md
+@@ -0,0 +1,201 @@
++# Game Bub v1.1.0-beta5 界面文案中英对照表
++
++范围：`v1.1.0-beta5` 固件中**用户可见**的硬编码英文文案（Slint 界面 + Rust 侧设置项/通知/错误信息）。
++未翻译并保持原样的内容：按键标识（`a` / `b` / `home` / `Start` / `l` / `r` 等）、事件名、文件路径、URL、品牌与产品名（Game Bub、FlashGBX、Game Boy Player、NDS 等）、日志与调试文本。
++
++## 1. 主界面 / 通用
++
++| 位置 | 英文原文 | 中文译文 |
++| --- | --- | --- |
++| `common.slint` 通知默认值 | I am a notification! | 我是一条通知！ |
++| `common.slint` 设计预览 | list | 列表 |
++| `common.slint` 设计预览 | Low / Medium / High | 低 / 中 / 高 |
++| `common.slint` 设计预览 | check 1 / check 2 / check 3 | 复选框 1 / 复选框 2 / 复选框 3 |
++| `common.slint` 设计预览 | subpage | 子页面 |
++| `common.slint` 设计预览 | datetime | 日期时间 |
++| `main_menu.slint` | Run Cartridge | 运行卡带 |
++| `main_menu.slint` | Cores | 核心 |
++| `main_menu.slint` | No microSD card | 未检测到 microSD 卡 |
++| `main_menu.slint` | Settings | 设置 |
++| `main_menu.slint` | Tools | 工具 |
++| `settings.slint` 标题 | Settings | 设置 |
++| `settings.slint` / 多处 | Back | 返回 |
++| `settings.slint` / 多处 | Select | 选择 |
++| `cores.slint` 标题 | Cores | 核心 |
++| `error.slint` 标题 | Error | 错误 |
++| `error.slint` | Press START to reboot | 按下 START 键重启 |
++| 各处加载框 | Loading... | 加载中... |
++| `datetime.slint` | PM / AM | 下午 / 上午 |
++
++## 2. 电源菜单 / 游戏内菜单
++
++| 位置 | 英文原文 | 中文译文 |
++| --- | --- | --- |
++| `power_menu.slint` | Power Off | 关机 |
++| `power_menu.slint` | Reboot | 重启 |
++| `power_menu.slint` | Close | 关闭 |
++| `game.slint` 侧边栏 | Return | 返回 |
++| `game.slint` 侧边栏 | Settings > | 设置 > |
++| `game.slint` 侧边栏 | Reset | 重置 |
++| `game.slint` 侧边栏 | Exit Core | 退出核心 |
++
++## 3. 工具页
++
++| 位置 | 英文原文 | 中文译文 |
++| --- | --- | --- |
++| `tools.slint` 标题 | Tools | 工具 |
++| 工具列表 | Mount SD Card over USB | 通过 USB 挂载 SD 卡 |
++| 工具列表 | FlashGBX Cartridge Backup / Restore | FlashGBX 卡带备份 / 恢复 |
++| 工具列表 | Debug battery info | 调试电池信息 |
++| | Now exposing the SD card as USB drive | 正在将 SD 卡作为 USB 驱动器共享 |
++| | Error: no SD card mounted | 错误：未挂载 SD 卡 |
++| | Exit | 退出 |
++| | Cartridge Backup and Restore Mode\n\nConnect Game Bub to a computer running FlashGBX\nSee the User Guide for more information | 卡带备份与恢复模式\n\n将 Game Bub 连接到运行 FlashGBX 的电脑\n更多信息请参阅用户指南 |
++| | Battery Info | 电池信息 |
++| 电池字段 | Charging: | 充电中： |
++| 电池字段 | VBUS Good: | VBUS 正常： |
++| 电池字段 | Voltage: | 电压： |
++| 电池字段 | Level: | 电量： |
++| 电池字段 | Current: | 电流： |
++| 电池取值 | yes / no | 是 / 否 |
++
++## 4. 设置页
++
++| 位置 | 英文原文 | 中文译文 |
++| --- | --- | --- |
++| `settings.rs` 根菜单 | About | 关于 |
++| `settings.rs` 根菜单 | General | 常规 |
++| `settings.rs` 根菜单 | Dock | 底座 |
++| `settings.rs` 根菜单 | Core: GB / GBC | 核心：GB / GBC |
++| `settings.rs` 根菜单 | Core: GBA | 核心：GBA |
++| 常规页 | Date and Time (UTC) | 日期和时间（UTC） |
++| 常规页 | Startup Action | 启动动作 |
++| 常规页 选项 | Main Menu / Run Cartridge | 主菜单 / 运行卡带 |
++| 常规页 | Require long press to power on (*) | 开机需长按电源键 (*) |
++| 常规页 | Auto-dim screen on inactivity | 无操作时自动调暗屏幕 |
++| 常规页 选项 | 1 min / 3 min / 5 min / Never | 1 分钟 / 3 分钟 / 5 分钟 / 从不 |
++| 底座页 | Swap A/B and X/Y | 交换 A/B 与 X/Y 按键 |
++| 底座页 | Use built-in screen when docked | 连接底座时使用内置屏幕 |
++| GB / GBC 页 | Enable GB mode | 启用 GB 模式 |
++| GB / GBC 页 | GBC Color Corrections | GBC 色彩校正 |
++| GB / GBC 页 选项 | None / GBC / GBA / GBA SP | 无 / GBC / GBA / GBA SP |
++| GB / GBC 页 | GB Color Palette | GB 调色板 |
++| GB / GBC 页 选项 | Grayscale / DMG Green / GB Pocket | 灰度 / DMG 绿 / GB Pocket |
++| GBA 页 | Color Corrections | 色彩校正 |
++| GBA 页 选项 | None / GBA / GBA SP / NDS / NDS Lite / NSO GBA | 无 / GBA / GBA SP / NDS / NDS Lite / NSO GBA |
++| GBA 页 | Enable Game Boy Player | 启用 Game Boy Player |
++| GBA 页 | Warn about missing BIOS | 缺少 BIOS 时提醒 |
++
++## 5. 关于 / 核心页
++
++| 位置 | 英文原文 | 中文译文 |
++| --- | --- | --- |
++| `about.slint` 标题 | About | 关于 |
++| 关于页 | Device serial: | 设备序列号： |
++| 关于页 | Hardware version: | 硬件版本： |
++| 关于页 | Firmware version: | 固件版本： |
++| 关于页 | Dock serial: | 底座序列号： |
++| 关于页 | Dock firmware version: | 底座固件版本： |
++| 关于页 许可声明 | Game Bub™ is a trademark of Second Bedroom LLC. ... visit docs.gamebub.net. | Game Bub™ 是 Second Bedroom LLC 的商标。……请访问 docs.gamebub.net。 |
++| `core_detail.slint` | Name: | 名称： |
++| `core_detail.slint` | Author: | 作者： |
++| `core_detail.slint` | Run Core | 运行核心 |
++| `core_detail.slint` | Back | 返回 |
++| `core_error.slint` | Core Error | 核心错误 |
++| `core_error.slint` | Confirm | 确认 |
++| `core_file_select.slint` | Up | 上一级 |
++| `cores.rs` | [No Selection] | [未选择] |
++| `cores.rs` | Select {label} | 选择{label} |
++| `gba/mod.rs` 文件标签 | Config Override | 配置覆盖 |
++| `gba/mod.rs` / `gameboy/mod.rs` 文件标签 | Save | 存档 |
++| `gameboy/mod.rs` 核心设置 | Enable GB Mode | 启用 GB 模式 |
++| `gameboy/mod.rs` 核心设置 | GB Color Palette | GB 调色板 |
++| `gba/mod.rs` 核心设置 | Color Corrections | 色彩校正 |
++| `gba/mod.rs` 核心设置 | Enable Game Boy Player | 启用 Game Boy Player |
++
++## 6. 首次设置向导（Setup）
++
++| 位置 | 英文原文 | 中文译文 |
++| --- | --- | --- |
++| 教程步骤 | Press to Confirm | 按下以确认 |
++| 教程步骤 | Press to go Back | 按下以返回 |
++| 教程步骤 | Press to open Power menu | 按下以打开电源菜单 |
++| 教程步骤 | Press to go Home | 按下以返回主菜单 |
++| 教程步骤 | Press to adjust volume | 按下以调节音量 |
++| 教程步骤 | Press Home + Volume to adjust brightness | 同时按下 Home + 音量键以调节亮度 |
++| | Continue | 继续 |
++| | Scroll | 滚动 |
++| | Begin Tutorial | 开始教程 |
++| | Exit Setup | 退出设置 |
++| | Legal & Regulatory Information | 法律与合规信息 |
++| | Read the full user guide at | 完整用户指南请访问 |
++| | Check for software updates at | 软件更新请访问 |
++| 法律声明全文 | Game Bub™ is a trademark of Second Bedroom LLC. ... understand how to operate this device safely. | Game Bub™ 是 Second Bedroom LLC 的商标。……以了解如何安全操作本设备。 |
++
++> 法律声明中的 URL、许可证名（GPLv3 / CERN-OHL-S）、型号（BUB-HANDHELD-01）和 FCC ID（2AC7Z-ESPS3MINI1）均按原文保留。
++
++## 7. 通知
++
++| 位置 | 英文原文 | 中文译文 |
++| --- | --- | --- |
++| `ui/state/mod.rs` | Firmware updated to {} | 固件已更新至 {} |
++| `input/mod.rs` | Gamepad connected | 手柄已连接 |
++| `input/mod.rs` | Gamepad disconnected | 手柄已断开 |
++| `power.rs` | Low battery | 电量低 |
++| `power.rs` | Critically low battery!\nShutting down... | 电量极低！\n正在关机... |
++| `gba/mod.rs` | No GBA BIOS provided:\nsome games may have bugs\n(see User Guide) | 未提供 GBA BIOS：\n部分游戏可能出现问题\n（请参阅用户指南） |
++
++## 8. 错误提示（会显示在错误页/核心错误页）
++
++| 位置 | 英文原文 | 中文译文 |
++| --- | --- | --- |
++| `core/error.rs` | Cannot open file {0} | 无法打开文件 {0} |
++| `core/error.rs` | Failed to load file {0}:\n{1} | 加载文件 {0} 失败：\n{1} |
++| `core/error.rs` | Failed to save file {0}:\n{1} | 保存文件 {0} 失败：\n{1} |
++| `core/error.rs` | File {0} wrong size:\nExpected {1} bytes\nActually {2} bytes | 文件 {0} 大小错误：\n期望 {1} 字节\n实际 {2} 字节 |
++| `core/error.rs` | File {0} too big:\nMaximum {1} bytes\nActually {2} bytes | 文件 {0} 过大：\n最大 {1} 字节\n实际 {2} 字节 |
++| `core/error.rs` | Core command {0:04X} timed out | 核心命令 {0:04X} 超时 |
++| `core/error.rs` | Core command {0:04X} failed | 核心命令 {0:04X} 失败 |
++| `core/error.rs` | Timed out waiting for core to be ready | 等待核心就绪超时 |
++| `core/files.rs` | I/O error | I/O 错误 |
++| `core/files.rs` | Sync failed | 同步失败 |
++| `core/files.rs` | Open failed | 打开失败 |
++| `core/files.rs` | Write failed | 写入失败 |
++| `core/files.rs` | Truncate failed | 截断失败 |
++| `core/file_selection.rs` | Error listing directory:\n{} | 读取目录失败：\n{} |
++| `core/file_selection.rs` | More than {N} items in directory:\nsome items will be hidden | 目录中的项目超过 {N} 个：\n部分项目将被隐藏 |
++| `core/info.rs` | Invalid core ID '{id}' | 无效的核心 ID「{id}」 |
++| `core/info.rs` | Missing core.json in /cores/{id} | /cores/{id} 中缺少 core.json |
++| `core/info.rs` | Core requires firmware {} or later\n(installed: {}) | 核心需要固件 {} 或更高版本\n（当前：{}） |
++| `core/info.rs` | core.json: metadata.id '{}' does not match dir '{id}' | core.json：metadata.id「{}」与目录「{id}」不匹配 |
++| `core/info.rs` | core.json: metadata name and author cannot be empty | core.json：metadata 中的名称和作者不能为空 |
++| `core/info.rs` | core.json: no bitstream for target '{target}' | core.json：没有适用于目标「{target}」的比特流 |
++| `core/info.rs` | core.json: invalid bitstream filename '{bitstream}' | core.json：比特流文件名「{bitstream}」无效 |
++| `core/info.rs` | core.json: bitstream '{bitstream}' not found | core.json：未找到比特流「{bitstream}」 |
++| `core/info.rs` | files.json: duplicate file id {id} | files.json：文件 ID {id} 重复 |
++| `core/info.rs` | files.json [id={id}]:\nmust set exactly one of filename, user_selected, or dependent_on_0 | files.json [id={id}]：\nfilename、user_selected、dependent_on_0 必须且只能设置一项 |
++| `core/info.rs` | files.json [id={id}]:\ninvalid file extension | files.json [id={id}]：\n文件扩展名无效 |
++| `core/info.rs` | files.json [id={id}]:\nuser_selected requires extensions | files.json [id={id}]：\nuser_selected 需要设置 extensions |
++| `core/info.rs` | files.json [id={id}]:\ninvalid filename '{filename}' | files.json [id={id}]：\n文件名「{filename}」无效 |
++| `core/info.rs` | files.json [id={id}]:\ninvalid dependent_on_0 configuration | files.json [id={id}]：\ndependent_on_0 配置无效 |
++| `core/info.rs` | files.json [id={id}]:\ninvalid max_transfer_speed {} | files.json [id={id}]：\nmax_transfer_speed {} 无效 |
++| `core/info.rs` | files.json [id={id}]: invalid address 0x... | files.json [id={id}]：地址 0x... 无效 |
++| `core/info.rs` | settings.json: duplicate setting id {id} | settings.json：设置 ID {id} 重复 |
++| `core/info.rs` | settings.json [id={id}]:\ninvalid address 0x... | settings.json [id={id}]：\n地址 0x... 无效 |
++| `core/info.rs` | settings.json [id={id}]:\ninvalid default value 0x... | settings.json [id={id}]：\n默认值 0x... 无效 |
++| `core/info.rs` | Failed to open {filename}: {e} | 打开 {filename} 失败：{e} |
++| `core/info.rs` | Invalid {filename}: {e} | {filename} 无效：{e} |
++| `core/info.rs` | a list with at most {MAX} items | 最多包含 {MAX} 项的列表 |
++| `core/info.rs` | too many items (max {MAX}) | 项目过多（最多 {MAX} 项） |
++| `core/info.rs` | expected int or hex string | 应为整数或十六进制字符串 |
++| `gba/mod.rs` | I/O error / FPGA error | I/O 错误 / FPGA 错误 |
++| `gameboy/mod.rs` | unsupported cartridge type {0} | 不支持的卡带类型 {0} |
++| `gameboy/mod.rs` | I/O error / FPGA error | I/O 错误 / FPGA 错误 |
++
++## 9. 有意保留英文的内容
++
++- 按键与事件名：`a`、`b`、`x`、`home`、`Start`、`Home`、`l`、`r`、`dpad-down`、`VolUp`、`VolDown`、`Power`
++- 文件路径与 URL：`/sdcard/`、`gamebub.net`、`docs.gamebub.net`、`update.gamebub.net`、`support@gamebub.net`
++- 品牌/型号/专有名词：Game Bub、Second Bedroom LLC、FlashGBX、Game Boy / Game Boy Color、Game Boy Advance、Game Boy Player、NDS、NDS Lite、NSO GBA、GBA SP、DMG Green、GB Pocket、BUB-HANDHELD-01、FCC ID、CE、RoHS、RED、GPLv3、CERN-OHL-S
++- 技术缩写：ROM、BIOS、USB、SD、VBUS、UTC、I/O、FPGA、core.json / files.json / settings.json 及其字段名
++- 日志、`debug!()`、`panic!()`、`expect()` 文本
+diff --git a/res/ui/common.slint b/res/ui/common.slint
+index c8c1448..7cd3227 100644
+--- a/res/ui/common.slint
++++ b/res/ui/common.slint
+@@ -73,21 +73,21 @@ export global Backend {
+     in property <string> error-text: "";
+ 
+     in property <bool> notification-visible: false;
+-    in property <string> notification-text: "I am a notification!";
++    in property <string> notification-text: "我是一条通知！";
+ 
+     in property <[SettingEntry]> settings: [
+         {
+-            name: "list",
++            name: "列表",
+             type: SettingType.list,
+-            choices: ["Low", "Medium", "High"],
++            choices: ["低", "中", "高"],
+             value: { int-value: 1 }
+         },
+-        { name: "check 1", type: SettingType.checkbox, value: { bool-value: true } },
+-        { name: "check 2", type: SettingType.checkbox, value: { bool-value: false } },
+-        { name: "check 3", type: SettingType.checkbox, value: { bool-value: true } },
+-        { name: "subpage", type: SettingType.subpage },
++        { name: "复选框 1", type: SettingType.checkbox, value: { bool-value: true } },
++        { name: "复选框 2", type: SettingType.checkbox, value: { bool-value: false } },
++        { name: "复选框 3", type: SettingType.checkbox, value: { bool-value: true } },
++        { name: "子页面", type: SettingType.subpage },
+         {
+-            name: "datetime",
++            name: "日期时间",
+             type: SettingType.datetime,
+             value: { datetime-value: { year: 2024, month: 3, day: 31, hour: 9, min: 30 } }
+         },
+diff --git a/res/ui/components/power_menu.slint b/res/ui/components/power_menu.slint
+index 761e341..4ecb759 100644
+--- a/res/ui/components/power_menu.slint
++++ b/res/ui/components/power_menu.slint
+@@ -29,7 +29,7 @@ export component PowerMenu inherits PopupWindow {
+         height: i-list.min-height;
+ 
+         i-list := ButtonList {
+-            items: ["Power Off", "Reboot", "Close"];
++            items: ["关机", "重启", "关闭"];
+             focused-item: 2;
+ 
+             on-selected(item) => {
+diff --git a/res/ui/screens/about.slint b/res/ui/screens/about.slint
+index 6aa2eb9..a251ecb 100644
+--- a/res/ui/screens/about.slint
++++ b/res/ui/screens/about.slint
+@@ -4,7 +4,7 @@ import { ScrollView } from "../components/scroll_view.slint";
+ import { ControlHint } from "../components/control_hint.slint";
+ 
+ export component AboutScreen inherits ScreenBase {
+-    title: "About";
++    title: "关于";
+     forward-focus: i-view;
+ 
+     FocusScope {
+@@ -31,12 +31,12 @@ export component AboutScreen inherits ScreenBase {
+                         Text {
+                             horizontal-alignment: right;
+                             text: ( //
+-                                "Device serial:" + //
+-                                "\nHardware version:" + //
+-                                "\nFirmware version:" + //
++                                "设备序列号：" + //
++                                "\n硬件版本：" + //
++                                "\n固件版本：" + //
+                                 (Backend.docked ? //
+-                                    "\nDock serial:" + //
+-                                    "\nDock firmware version:" //
++                                    "\n底座序列号：" + //
++                                    "\n底座固件版本：" //
+                                 : ""));
+                         }
+ 
+@@ -55,7 +55,7 @@ export component AboutScreen inherits ScreenBase {
+ 
+                     Text {
+                         horizontal-alignment: center;
+-                        text: "Game Bub™ is a trademark of Second Bedroom LLC.\n\nGame Bub is open-source hardware and software. For full license information, including open-source libraries and subcomponents, visit docs.gamebub.net.";
++                        text: "Game Bub™ 是 Second Bedroom LLC 的商标。\n\nGame Bub 是开源硬件与软件。完整许可信息（包括开源库和组件）请访问 docs.gamebub.net。";
+                         wrap: word-wrap;
+                     }
+                 }
+@@ -64,7 +64,7 @@ export component AboutScreen inherits ScreenBase {
+             HorizontalLayout {
+                 alignment: end;
+                 ControlHint {
+-                    label: "Back";
++                    label: "返回";
+                     button: "b";
+                 }
+             }
+diff --git a/res/ui/screens/cores/core_detail.slint b/res/ui/screens/cores/core_detail.slint
+index fe23b6d..c830c01 100644
+--- a/res/ui/screens/cores/core_detail.slint
++++ b/res/ui/screens/cores/core_detail.slint
+@@ -35,8 +35,8 @@ export component CoreDetails {
+                     horizontal-alignment: right;
+                     font-weight: 800;
+                     text: ( //
+-                            "Name:" + //
+-                            "\nAuthor:" //
++                            "名称：" + //
++                            "\n作者：" //
+                         );
+                 }
+ 
+@@ -53,7 +53,7 @@ export component CoreDetails {
+             Rectangle { }
+ 
+             btn-core-run := Button {
+-                text: "Run Core";
++                text: "运行核心";
+                 on-down => {
+                     btn-back.focus();
+                     accept
+@@ -64,7 +64,7 @@ export component CoreDetails {
+             }
+ 
+             btn-back := Button {
+-                text: "Back";
++                text: "返回";
+                 on-up => {
+                     btn-core-run.focus();
+                     accept
+diff --git a/res/ui/screens/cores/core_error.slint b/res/ui/screens/cores/core_error.slint
+index 744044b..9a7c726 100644
+--- a/res/ui/screens/cores/core_error.slint
++++ b/res/ui/screens/cores/core_error.slint
+@@ -21,7 +21,7 @@ export component CoreError {
+             spacing: 2px;
+ 
+             Text {
+-                text: "Core Error";
++                text: "核心错误";
+                 horizontal-alignment: center;
+                 font-weight: 800;
+             }
+@@ -35,7 +35,7 @@ export component CoreError {
+             HorizontalLayout {
+                 alignment: center;
+                 ControlHint {
+-                    label: "Confirm";
++                    label: "确认";
+                     button: "a";
+                 }
+             }
+diff --git a/res/ui/screens/cores/core_file_select.slint b/res/ui/screens/cores/core_file_select.slint
+index 806c80e..635fa79 100644
+--- a/res/ui/screens/cores/core_file_select.slint
++++ b/res/ui/screens/cores/core_file_select.slint
+@@ -74,17 +74,17 @@ export component CoreFileSelect {
+                 alignment: space-between;
+ 
+                 ControlHint {
+-                    label: "Back";
++                    label: "返回";
+                     button: "home";
+                 }
+ 
+                 ControlHint {
+-                    label: "Up";
++                    label: "上一级";
+                     button: "b";
+                 }
+ 
+                 ControlHint {
+-                    label: "Select";
++                    label: "选择";
+                     button: "a";
+                 }
+             }
+@@ -103,7 +103,7 @@ export component CoreFileSelect {
+             spacing: 4px;
+             i-text := Text {
+                 horizontal-alignment: center;
+-                text: "Loading...";
++                text: "加载中...";
+             }
+         }
+     }
+diff --git a/res/ui/screens/cores/core_list.slint b/res/ui/screens/cores/core_list.slint
+index 9ea34cb..b2d375d 100644
+--- a/res/ui/screens/cores/core_list.slint
++++ b/res/ui/screens/cores/core_list.slint
+@@ -67,7 +67,7 @@ export component CoreList {
+             spacing: 4px;
+             Text {
+                 horizontal-alignment: center;
+-                text: "Loading...";
++                text: "加载中...";
+             }
+         }
+     }
+@@ -117,12 +117,12 @@ export component CoreList {
+                 alignment: space-between;
+ 
+                 ControlHint {
+-                    label: "Back";
++                    label: "返回";
+                     button: "b";
+                 }
+ 
+                 ControlHint {
+-                    label: "Select";
++                    label: "选择";
+                     button: "a";
+                 }
+             }
+diff --git a/res/ui/screens/cores/cores.slint b/res/ui/screens/cores/cores.slint
+index 5091a0e..18e2266 100644
+--- a/res/ui/screens/cores/cores.slint
++++ b/res/ui/screens/cores/cores.slint
+@@ -8,7 +8,7 @@ import { CoreFileSelect } from "core_file_select.slint";
+ import { CoreError } from "core_error.slint";
+ 
+ export component CoresScreen inherits ScreenBase {
+-    title: "Cores";
++    title: "核心";
+ 
+     in property <[CoreListEntry]> cores: Backend.core-list;
+     private property <int> selected-core: Backend.core-selected-index;
+diff --git a/res/ui/screens/error.slint b/res/ui/screens/error.slint
+index ceffc0f..e0a2432 100644
+--- a/res/ui/screens/error.slint
++++ b/res/ui/screens/error.slint
+@@ -4,7 +4,7 @@ import { ScreenBase } from "../components/screen.slint";
+ export component ErrorScreen inherits ScreenBase {
+     private property <int> selected-tool: -1;
+ 
+-    title: "Error";
++    title: "错误";
+     forward-focus: i-focus-scope;
+     VerticalLayout {
+         spacing: 4px;
+@@ -20,7 +20,7 @@ export component ErrorScreen inherits ScreenBase {
+         }
+ 
+         Text {
+-            text: "Press START to reboot";
++            text: "按下 START 键重启";
+             horizontal-alignment: center;
+             color: black;
+         }
+diff --git a/res/ui/screens/game.slint b/res/ui/screens/game.slint
+index 3a69410..0243240 100644
+--- a/res/ui/screens/game.slint
++++ b/res/ui/screens/game.slint
+@@ -123,7 +123,7 @@ export component GameScreen inherits ScreenBase {
+ 
+             i-list := SidebarMenu {
+                 alignment: start;
+-                items: ["Return", "Settings >", "Reset", "Exit Core"];
++                items: ["返回", "设置 >", "重置", "退出核心"];
+                 on-selected(item) => {
+                     if (item == 0) {
+                         root.set-menu-open(false);
+@@ -173,7 +173,7 @@ export component GameScreen inherits ScreenBase {
+                 spacing: 4px;
+                 i-text := Text {
+                     horizontal-alignment: center;
+-                    text: "Loading...";
++                    text: "加载中...";
+                 }
+ 
+                 Rectangle {
+diff --git a/res/ui/screens/main_menu.slint b/res/ui/screens/main_menu.slint
+index 53867c5..5b31805 100644
+--- a/res/ui/screens/main_menu.slint
++++ b/res/ui/screens/main_menu.slint
+@@ -61,7 +61,7 @@ export component MainMenuScreen inherits ScreenBase {
+                 btn-cart := Button {
+                     width: (parent.width - 4px) / 2;
+                     height: 25% * root.height;
+-                    text: "Run Cartridge";
++                    text: "运行卡带";
+                     on-right => {
+                         if Backend.sdcard-mounted {
+                             btn-cores.focus();
+@@ -82,7 +82,7 @@ export component MainMenuScreen inherits ScreenBase {
+                 btn-cores := Button {
+                     width: (parent.width - 4px) / 2;
+                     height: 25% * root.height;
+-                    text: Backend.sdcard-mounted ? "Cores" : "No microSD card";
++                    text: Backend.sdcard-mounted ? "核心" : "未检测到 microSD 卡";
+                     disabled: !Backend.sdcard-mounted;
+                     on-left => {
+                         btn-cart.focus();
+@@ -104,7 +104,7 @@ export component MainMenuScreen inherits ScreenBase {
+                 spacing: 4px;
+ 
+                 btn-settings := Button {
+-                    text: "Settings";
++                    text: "设置";
+                     width: (parent.width - 4px) / 2;
+                     height: 15% * root.height;
+                     on-up => {
+@@ -123,7 +123,7 @@ export component MainMenuScreen inherits ScreenBase {
+                 }
+ 
+                 btn-tools := Button {
+-                    text: "Tools";
++                    text: "工具";
+                     width: (parent.width - 4px) / 2;
+                     height: 15% * root.height;
+                     on-up => {
+diff --git a/res/ui/screens/settings/datetime.slint b/res/ui/screens/settings/datetime.slint
+index 6146610..6deb978 100644
+--- a/res/ui/screens/settings/datetime.slint
++++ b/res/ui/screens/settings/datetime.slint
+@@ -59,7 +59,7 @@ export component DatetimePicker {
+         }
+ 
+         Text {
+-            text: dt.hour >= 12 ? "PM" : "AM";
++            text: dt.hour >= 12 ? "下午" : "上午";
+             color: !selected ? black : gray;
+         }
+     }
+diff --git a/res/ui/screens/settings/settings.slint b/res/ui/screens/settings/settings.slint
+index 6b9f99f..cafae13 100644
+--- a/res/ui/screens/settings/settings.slint
++++ b/res/ui/screens/settings/settings.slint
+@@ -5,7 +5,7 @@ import { SettingsListView } from "components.slint";
+ import { ControlHint } from "../../components/control_hint.slint";
+ 
+ export component SettingsScreen inherits ScreenBase {
+-    title: "Settings";
++    title: "设置";
+     forward-focus: list;
+ 
+     in property <[SettingEntry]> entries: Backend.settings;
+@@ -45,12 +45,12 @@ export component SettingsScreen inherits ScreenBase {
+                 alignment: space-between;
+ 
+                 ControlHint {
+-                    label: "Back";
++                    label: "返回";
+                     button: "b";
+                 }
+ 
+                 ControlHint {
+-                    label: "Select";
++                    label: "选择";
+                     button: "a";
+                 }
+             }
+diff --git a/res/ui/screens/setup.slint b/res/ui/screens/setup.slint
+index 000252c..794f667 100644
+--- a/res/ui/screens/setup.slint
++++ b/res/ui/screens/setup.slint
+@@ -101,18 +101,18 @@ component ControlsPage inherits Rectangle {
+         height: self.min-height;
+ 
+         Text {
+-            text: step == 0 ? "Press to Confirm"
+-                : step == 1 ? "Press to go Back"
+-                : step == 2 ? "Press to open Power menu"
+-                : step == 3 ? "Press to go Home"
+-                : step == 4 ? "Press to adjust volume"
+-                : step == 5 ? "Press Home + Volume to adjust brightness"
++            text: step == 0 ? "按下以确认"
++                : step == 1 ? "按下以返回"
++                : step == 2 ? "按下以打开电源菜单"
++                : step == 3 ? "按下以返回主菜单"
++                : step == 4 ? "按下以调节音量"
++                : step == 5 ? "同时按下 Home + 音量键以调节亮度"
+                 : "";
+         }
+     }
+ 
+     ControlHint {
+-        label: "Continue";
++        label: "继续";
+         button: "a";
+         x: root.width - self.width - 8px;
+         y: root.height - self.height - 8px;
+@@ -126,7 +126,7 @@ component LegalPage inherits Rectangle {
+         spacing: 2px;
+ 
+         Text {
+-            text: "Legal & Regulatory Information";
++            text: "法律与合规信息";
+             font-weight: 800;
+         }
+ 
+@@ -140,7 +140,7 @@ component LegalPage inherits Rectangle {
+ 
+                 Text {
+                     width: 100%;
+-                    text: "Game Bub™ is a trademark of Second Bedroom LLC. All rights reserved. All other trademarks are the property of their respective owners.\n\nGame Bub is open-source: the software is licensed under GPLv3, and the hardware and gateware is licensed under CERN-OHL-S.\nSource code is available on the Game Bub website: gamebub.net\n\nGame Bub is built on top of numerous open-source libraries and components. For a complete listing including licenses, please see the User Guide at docs.gamebub.net. \n\nPlease note that while Game Bub is designed to be open and extensible, unofficial modifications to the hardware or software are performed at your own risk. Such changes may cause the device to behave in unintended ways, void your legal authority to operate the equipment, or lead to permanent hardware damage. The manufacturer’s warranty does not cover damage due to unofficial modifications.\n\nManufacturer: Second Bedroom LLC\nContact: support@gamebub.net\nProduct Model: BUB-HANDHELD-01\nContains FCC ID: 2AC7Z-ESPS3MINI1\n\nThis device complies with part 15 of the FCC Rules. Operation is subject to the following two conditions: (1) this device may not cause harmful interference, and (2) this device must accept any interference received, including interference that may cause undesired operation.\n\nThis device complies with all essential requirements of the CE directives 2011/65/EU (RoHS), 2014/53/EU (RED), and 2023/1542/EU (BATTERY).\n\nPlease carefully read the printed safety information and regulatory compliance information included with the device in order to understand how to operate this device safely.";
++                    text: "Game Bub™ 是 Second Bedroom LLC 的商标。保留所有权利。其他所有商标归各自所有者所有。\n\nGame Bub 为开源产品：软件采用 GPLv3 许可，硬件与门级逻辑采用 CERN-OHL-S 许可。\n源代码可在 Game Bub 网站获取：gamebub.net\n\nGame Bub 基于众多开源库与组件构建。完整清单及许可信息请参阅 docs.gamebub.net 上的用户指南。\n\n请注意，尽管 Game Bub 设计为开放且可扩展，对硬件或软件进行非官方修改的风险由您自行承担。此类修改可能导致设备出现意外行为、使您失去合法操作设备的权利，或造成永久性硬件损坏。制造商保修不涵盖因非官方修改造成的损坏。\n\n制造商：Second Bedroom LLC\n联系方式：support@gamebub.net\n产品型号：BUB-HANDHELD-01\n包含 FCC ID：2AC7Z-ESPS3MINI1\n\n本设备符合 FCC 规则第 15 部分。操作须满足以下两个条件：(1) 本设备不得造成有害干扰；(2) 本设备必须承受收到的任何干扰，包括可能导致意外操作的干扰。\n\n本设备符合 CE 指令 2011/65/EU (RoHS)、2014/53/EU (RED) 和 2023/1542/EU (BATTERY) 的所有基本要求。\n\n请仔细阅读设备随附的印刷安全信息与合规信息，以了解如何安全操作本设备。";
+                     wrap: word-wrap;
+                 }
+ 
+@@ -178,12 +178,12 @@ component LegalPage inherits Rectangle {
+             alignment: space-between;
+ 
+             ControlHint {
+-                label: "Scroll";
++                label: "滚动";
+                 button: "dpad-down";
+             }
+ 
+             ControlHint {
+-                label: "Continue";
++                label: "继续";
+                 button: "a";
+                 enabled: i-view.is-scroll-at-end;
+             }
+@@ -219,7 +219,7 @@ export component SetupScreen inherits ScreenBase {
+                 root.focus();
+             }
+             ControlHint {
+-                label: "Begin Tutorial";
++                label: "开始教程";
+                 button: "a";
+                 y: root.height - self.height - 8px;
+             }
+@@ -247,7 +247,7 @@ export component SetupScreen inherits ScreenBase {
+             }
+ 
+             Text {
+-                text: "Read the full user guide at";
++                text: "完整用户指南请访问";
+                 horizontal-alignment: center;
+                 y: 50px;
+             }
+@@ -260,7 +260,7 @@ export component SetupScreen inherits ScreenBase {
+             }
+ 
+             Text {
+-                text: "Check for software updates at";
++                text: "软件更新请访问";
+                 horizontal-alignment: center;
+                 y: 120px;
+             }
+@@ -273,7 +273,7 @@ export component SetupScreen inherits ScreenBase {
+             }
+ 
+             ControlHint {
+-                label: "Exit Setup";
++                label: "退出设置";
+                 button: "home";
+                 y: root.height - self.height - 8px;
+             }
+diff --git a/res/ui/screens/tools/tools.slint b/res/ui/screens/tools/tools.slint
+index c230f39..8e544d7 100644
+--- a/res/ui/screens/tools/tools.slint
++++ b/res/ui/screens/tools/tools.slint
+@@ -5,13 +5,13 @@ import { ControlHint } from "../../components/control_hint.slint";
+ 
+ export component ToolsScreen inherits ScreenBase {
+     in property <[string]> tools: [
+-        "Mount SD Card over USB",
+-        "FlashGBX Cartridge Backup / Restore",
+-        "Debug battery info"
++        "通过 USB 挂载 SD 卡",
++        "FlashGBX 卡带备份 / 恢复",
++        "调试电池信息"
+     ];
+     private property <int> selected-tool: -1;
+ 
+-    title: "Tools";
++    title: "工具";
+     forward-focus: i-focus-scope;
+ 
+     i-focus-scope := FocusScope {
+@@ -47,12 +47,12 @@ export component ToolsScreen inherits ScreenBase {
+                 alignment: space-between;
+ 
+                 ControlHint {
+-                    label: "Back";
++                    label: "返回";
+                     button: "b";
+                 }
+ 
+                 ControlHint {
+-                    label: "Select";
++                    label: "选择";
+                     button: "a";
+                 }
+             }
+@@ -77,16 +77,16 @@ export component ToolsScreen inherits ScreenBase {
+ 
+             if Backend.sdcard-mounted: Text {
+                 horizontal-alignment: center;
+-                text: "Now exposing the SD card as USB drive";
++                text: "正在将 SD 卡作为 USB 驱动器共享";
+             }
+ 
+             if !Backend.sdcard-mounted: Text {
+                 horizontal-alignment: center;
+-                text: "Error: no SD card mounted";
++                text: "错误：未挂载 SD 卡";
+             }
+ 
+             ControlHint {
+-                label: "Exit";
++                label: "退出";
+                 button: "home";
+                 y: root.height - self.height - 8px;
+             }
+@@ -108,11 +108,11 @@ export component ToolsScreen inherits ScreenBase {
+             }
+             Text {
+                 horizontal-alignment: center;
+-                text: "Cartridge Backup and Restore Mode\n\nConnect Game Bub to a computer running FlashGBX\nSee the User Guide for more information";
++                text: "卡带备份与恢复模式\n\n将 Game Bub 连接到运行 FlashGBX 的电脑\n更多信息请参阅用户指南";
+             }
+ 
+             ControlHint {
+-                label: "Exit";
++                label: "退出";
+                 button: "home";
+                 y: root.height - self.height - 8px;
+             }
+@@ -137,7 +137,7 @@ export component ToolsScreen inherits ScreenBase {
+                 y: 8px;
+                 horizontal-alignment: center;
+                 font-weight: 800;
+-                text: "Battery Info";
++                text: "电池信息";
+             }
+ 
+             HorizontalLayout {
+@@ -150,11 +150,11 @@ export component ToolsScreen inherits ScreenBase {
+                     width: 45%;
+                     horizontal-alignment: right;
+                     text: ( //
+-                            "Charging:" + //
+-                            "\nVBUS Good:" + //
+-                            "\nVoltage:" + //
+-                            "\nLevel:" + //
+-                            "\nCurrent:" //
++                            "充电中：" + //
++                            "\nVBUS 正常：" + //
++                            "\n电压：" + //
++                            "\n电量：" + //
++                            "\n电流：" //
+                         );
+                 }
+ 
+@@ -162,8 +162,8 @@ export component ToolsScreen inherits ScreenBase {
+                     width: 45%;
+                     horizontal-alignment: left;
+                     text: ( //
+-                            "\{info.is-charging ? "yes" : "no"}" + //
+-                            "\n\{info.vbus-pgood ? "yes" : "no"}" + //
++                            "\{info.is-charging ? "是" : "否"}" + //
++                            "\n\{info.vbus-pgood ? "是" : "否"}" + //
+                             "\n\{info.voltage.to-fixed(2)} V" + //
+                             "\n\{info.level.to_fixed(2)}%" + //
+                             "\n\{info.current.to-fixed(3)} A" //
+@@ -172,7 +172,7 @@ export component ToolsScreen inherits ScreenBase {
+             }
+ 
+             ControlHint {
+-                label: "Back";
++                label: "返回";
+                 button: "b";
+                 y: root.height - self.height - 8px;
+             }
+diff --git a/src/bitstream/gameboy/mod.rs b/src/bitstream/gameboy/mod.rs
+index 3887ea1..99054b7 100644
+--- a/src/bitstream/gameboy/mod.rs
++++ b/src/bitstream/gameboy/mod.rs
+@@ -51,11 +51,11 @@ const SETTING_GB_COLOR_PALETTE: u16 = 3;
+ 
+ #[derive(Debug, Error)]
+ pub enum GameboyError {
+-    #[error("unsupported cartridge type {0}")]
++    #[error("不支持的卡带类型 {0}")]
+     UnsupportedCartridgeType(u8),
+-    #[error("I/O error")]
++    #[error("I/O 错误")]
+     IoError(#[from] std::io::Error),
+-    #[error("FPGA error")]
++    #[error("FPGA 错误")]
+     FpgaError(#[from] crate::device::drivers::fpga::Error),
+ }
+ 
+@@ -125,7 +125,7 @@ impl Gameboy {
+                 },
+                 CoreFile {
+                     id: FILE_SAVE,
+-                    label: "Save".try_into().unwrap(),
++                    label: "存档".try_into().unwrap(),
+                     extensions: ["sav".try_into().unwrap()].into_iter().collect(),
+                     filename: None,
+ 
+@@ -186,7 +186,7 @@ impl Gameboy {
+             settings: [
+                 CoreSetting {
+                     id: SETTING_GB_MODE,
+-                    label: "Enable GB Mode".into(),
++                    label: "启用 GB 模式".into(),
+                     address: 0xFFFF_FFFF,
+                     mask: 0,
+                     default: 0,
+@@ -194,12 +194,12 @@ impl Gameboy {
+                 },
+                 CoreSetting {
+                     id: SETTING_GBC_COLOR_CORRECTIONS,
+-                    label: "GBC Color Corrections".into(),
++                    label: "GBC 色彩校正".into(),
+                     address: 0xFFFF_FFFF,
+                     mask: 0,
+                     default: 1,
+                     inner: CoreSettingType::List {
+-                        items: ["None", "GBC", "GBA", "GBA SP"]
++                        items: ["无", "GBC", "GBA", "GBA SP"]
+                             .iter()
+                             .enumerate()
+                             .map(|(i, &x)| CoreSettingListItem {
+@@ -211,12 +211,12 @@ impl Gameboy {
+                 },
+                 CoreSetting {
+                     id: SETTING_GB_COLOR_PALETTE,
+-                    label: "GB Color Palette".into(),
++                    label: "GB 调色板".into(),
+                     address: 0xFFFF_FFFF,
+                     mask: 0,
+                     default: 1,
+                     inner: CoreSettingType::List {
+-                        items: ["Grayscale", "DMG Green", "GB Pocket"]
++                        items: ["灰度", "DMG 绿", "GB Pocket"]
+                             .iter()
+                             .enumerate()
+                             .map(|(i, &x)| CoreSettingListItem {
+diff --git a/src/bitstream/gba/mod.rs b/src/bitstream/gba/mod.rs
+index 4f00d0c..5762c65 100644
+--- a/src/bitstream/gba/mod.rs
++++ b/src/bitstream/gba/mod.rs
+@@ -54,9 +54,9 @@ const SETTING_GAME_BOY_PLAYER: u16 = 2;
+ 
+ #[derive(Debug, Error)]
+ pub enum GbaError {
+-    #[error("I/O error")]
++    #[error("I/O 错误")]
+     IoError(#[from] std::io::Error),
+-    #[error("FPGA error")]
++    #[error("FPGA 错误")]
+     FpgaError(#[from] crate::device::drivers::fpga::Error),
+ }
+ 
+@@ -235,7 +235,7 @@ impl Gba {
+             files: [
+                 CoreFile {
+                     id: FILE_CONFIG_OVERRIDE,
+-                    label: "Config Override".try_into().unwrap(),
++                    label: "配置覆盖".try_into().unwrap(),
+                     extensions: [".json".try_into().unwrap()].into_iter().collect(),
+                     filename: None,
+ 
+@@ -274,7 +274,7 @@ impl Gba {
+                 },
+                 CoreFile {
+                     id: FILE_SAVE,
+-                    label: "Save".try_into().unwrap(),
++                    label: "存档".try_into().unwrap(),
+                     extensions: ["sav".try_into().unwrap()].into_iter().collect(),
+                     filename: None,
+ 
+@@ -316,12 +316,12 @@ impl Gba {
+             settings: [
+                 CoreSetting {
+                     id: SETTING_COLOR_CORRECTIONS,
+-                    label: "Color Corrections".into(),
++                    label: "色彩校正".into(),
+                     address: 0xFFFF_FFFF,
+                     mask: 0,
+                     default: 1,
+                     inner: CoreSettingType::List {
+-                        items: ["None", "GBA", "GBA SP", "NDS", "NDS Lite", "NSO GBA"]
++                        items: ["无", "GBA", "GBA SP", "NDS", "NDS Lite", "NSO GBA"]
+                             .iter()
+                             .enumerate()
+                             .map(|(i, &x)| CoreSettingListItem {
+@@ -333,7 +333,7 @@ impl Gba {
+                 },
+                 CoreSetting {
+                     id: SETTING_GAME_BOY_PLAYER,
+-                    label: "Enable Game Boy Player".into(),
++                    label: "启用 Game Boy Player".into(),
+                     address: 0xFFFF_FFFF,
+                     mask: 0,
+                     default: 1,
+@@ -542,7 +542,7 @@ impl CoreHandler for Gba {
+             && !Path::new("/sdcard/system/gba.bios.bin").is_file()
+         {
+             ui::send(ui::Message::Notification(ui::Notification::new_long(
+-                "No GBA BIOS provided:\nsome games may have bugs\n(see User Guide)".into(),
++                "未提供 GBA BIOS：\n部分游戏可能出现问题\n（请参阅用户指南）".into(),
+             )));
+         }
+ 
+diff --git a/src/core/error.rs b/src/core/error.rs
+index 427fa8c..11cb14f 100644
+--- a/src/core/error.rs
++++ b/src/core/error.rs
+@@ -2,21 +2,21 @@ use thiserror::Error;
+ 
+ #[derive(Debug, Error)]
+ pub enum CoreError {
+-    #[error("Cannot open file {0}")]
++    #[error("无法打开文件 {0}")]
+     CannotOpenFile(String),
+-    #[error("Failed to load file {0}:\n{1}")]
++    #[error("加载文件 {0} 失败：\n{1}")]
+     FailedLoadFile(String, String),
+-    #[error("Failed to save file {0}:\n{1}")]
++    #[error("保存文件 {0} 失败：\n{1}")]
+     FailedSaveFile(String, String),
+-    #[error("File {0} wrong size:\nExpected {1} bytes\nActually {2} bytes")]
++    #[error("文件 {0} 大小错误：\n期望 {1} 字节\n实际 {2} 字节")]
+     FileWrongSize(String, u32, u32),
+-    #[error("File {0} too big:\nMaximum {1} bytes\nActually {2} bytes")]
++    #[error("文件 {0} 过大：\n最大 {1} 字节\n实际 {2} 字节")]
+     FileTooBig(String, u32, u32),
+-    #[error("Core command {0:04X} timed out")]
++    #[error("核心命令 {0:04X} 超时")]
+     CommandTimeout(u32),
+-    #[error("Core command {0:04X} failed")]
++    #[error("核心命令 {0:04X} 失败")]
+     CommandFailed(u32),
+-    #[error("Timed out waiting for core to be ready")]
++    #[error("等待核心就绪超时")]
+     CoreReadyTimeout,
+     #[error("{0}")]
+     Other(String),
+diff --git a/src/core/file_selection.rs b/src/core/file_selection.rs
+index 1f5a8d5..f2a7cac 100644
+--- a/src/core/file_selection.rs
++++ b/src/core/file_selection.rs
+@@ -101,7 +101,7 @@ impl CoreManager {
+             Err(e) => {
+                 log::warn!("Error listing directory: {:?}", e);
+                 ui::send(ui::Message::CoreFileSelectError(format!(
+-                    "Error listing directory:\n{}",
++                    "读取目录失败：\n{}",
+                     e,
+                 )));
+                 Vec::new()
+@@ -111,7 +111,7 @@ impl CoreManager {
+         ui::send(ui::Message::CoreFileSelectList(files));
+         if truncated {
+             let message =
+-                format!("More than {FILE_LIST_MAX} items in directory:\nsome items will be hidden");
++                format!("目录中的项目超过 {FILE_LIST_MAX} 个：\n部分项目将被隐藏");
+             ui::send(ui::Message::CoreFileSelectError(message));
+         }
+     }
+diff --git a/src/core/files.rs b/src/core/files.rs
+index df8c560..8328291 100644
+--- a/src/core/files.rs
++++ b/src/core/files.rs
+@@ -183,7 +183,7 @@ impl CoreManager {
+             };
+ 
+             let read_duration = result
+-                .map_err(|_| FailedLoadFile(info.label.to_string(), "I/O error".to_string()))?;
++                .map_err(|_| FailedLoadFile(info.label.to_string(), "I/O 错误".to_string()))?;
+ 
+             let duration = start_time.elapsed();
+             self.run_core_command(
+@@ -227,7 +227,7 @@ impl CoreManager {
+             if let Some(info) = core.files.iter().find(|f| f.id == file.id) {
+                 if !info.read_only {
+                     file.file.sync_all().map_err(|_| {
+-                        FailedSaveFile(info.label.to_string(), "Sync failed".to_string())
++                        FailedSaveFile(info.label.to_string(), "同步失败".to_string())
+                     })?;
+                 }
+             }
+@@ -269,7 +269,7 @@ impl CoreManager {
+                 .create(true)
+                 .truncate(false)
+                 .open(path)
+-                .map_err(|_| FailedSaveFile(info.label.to_string(), "Open failed".to_string()))?;
++                .map_err(|_| FailedSaveFile(info.label.to_string(), "打开失败".to_string()))?;
+             let old_size = file.metadata().map(|m| m.len()).unwrap_or(u64::MAX);
+             let mut scratch = crate::bitstream::SCRATCH.take().expect("scratch buffer");
+             let buf = scratch.deref_mut();
+@@ -290,7 +290,7 @@ impl CoreManager {
+                     .spi_read(max_clock, command, address, data);
+                 let write_start = Instant::now();
+                 file.write_all(data).map_err(|_| {
+-                    FailedSaveFile(info.label.to_string(), "Write failed".to_string())
++                    FailedSaveFile(info.label.to_string(), "写入失败".to_string())
+                 })?;
+                 write_duration += write_start.elapsed();
+                 address += to_read as u32;
+@@ -321,7 +321,7 @@ impl CoreManager {
+                 .max(file_size as u64);
+             if old_size > new_size {
+                 file.set_len(new_size).map_err(|_| {
+-                    FailedSaveFile(info.label.to_string(), "Truncate failed".to_string())
++                    FailedSaveFile(info.label.to_string(), "截断失败".to_string())
+                 })?;
+             }
+         }
+diff --git a/src/core/info.rs b/src/core/info.rs
+index 832e867..05e427a 100644
+--- a/src/core/info.rs
++++ b/src/core/info.rs
+@@ -299,30 +299,30 @@ pub fn get_core(id: &str) -> Result<CoreInfo, String> {
+     }
+ 
+     if id.is_empty() || id == "." || id == ".." || id.contains('/') {
+-        return Err(format!("Invalid core ID '{id}'"));
++        return Err(format!("无效的核心 ID「{id}」"));
+     }
+ 
+     let mut core_dir = PathBuf::from(DIR_CORES);
+     core_dir.push(id);
+ 
+     let json_core: JsonCoreInfo = try_read_json(&core_dir, "core.json")?
+-        .ok_or_else(|| format!("Missing core.json in /cores/{id}"))?;
++        .ok_or_else(|| format!("/cores/{id} 中缺少 core.json"))?;
+ 
+     if FIRMWARE_VERSION < json_core.min_firmware {
+         return Err(format!(
+-            "Core requires firmware {} or later\n(installed: {})",
++            "核心需要固件 {} 或更高版本\n（当前：{}）",
+             json_core.min_firmware, FIRMWARE_VERSION,
+         ));
+     }
+ 
+     if json_core.metadata.id.as_str() != id {
+         return Err(format!(
+-            "core.json: metadata.id '{}' does not match dir '{id}'",
++            "core.json：metadata.id「{}」与目录「{id}」不匹配",
+             json_core.metadata.id
+         ));
+     }
+     if json_core.metadata.name.trim().is_empty() || json_core.metadata.author.trim().is_empty() {
+-        return Err("core.json: metadata name and author cannot be empty".into());
++        return Err("core.json：metadata 中的名称和作者不能为空".into());
+     }
+ 
+     // Find the right bitstream (TODO: use a visitor that extracts the right one).
+@@ -332,15 +332,15 @@ pub fn get_core(id: &str) -> Result<CoreInfo, String> {
+         .bitstreams
+         .iter()
+         .find_map(|b| (b.target.as_str() == target).then_some(b.filename))
+-        .ok_or_else(|| format!("core.json: no bitstream for target '{target}'"))?;
++        .ok_or_else(|| format!("core.json：没有适用于目标「{target}」的比特流"))?;
+     if !bitstream.ends_with(".bit") || !validate_subpath(bitstream.as_str()) {
+         return Err(format!(
+-            "core.json: invalid bitstream filename '{bitstream}'"
++            "core.json：比特流文件名「{bitstream}」无效"
+         ));
+     }
+     let bitstream_path = core_dir.join(bitstream.as_str());
+     if !bitstream_path.is_file() {
+-        return Err(format!("core.json: bitstream '{bitstream}' not found"));
++        return Err(format!("core.json：未找到比特流「{bitstream}」"));
+     }
+ 
+     let settings = try_read_json::<JsonSettings>(&core_dir, "settings.json")?
+@@ -379,14 +379,14 @@ fn validate_files(files: &[CoreFile]) -> Result<(), String> {
+     for (i, f) in files.iter().enumerate() {
+         let id = f.id;
+         if files[..i].iter().any(|prev| prev.id == id) {
+-            return Err(format!("files.json: duplicate file id {id}"));
++            return Err(format!("files.json：文件 ID {id} 重复"));
+         }
+ 
+         let sources =
+             (f.filename.is_some() as u32) + (f.user_selected as u32) + (f.dependent_on_0 as u32);
+         if sources != 1 {
+             return Err(format!(
+-                "files.json [id={id}]:\nmust set exactly one of filename, user_selected, or dependent_on_0"
++                "files.json [id={id}]：\nfilename、user_selected、dependent_on_0 必须且只能设置一项"
+             ));
+         }
+ 
+@@ -394,18 +394,18 @@ fn validate_files(files: &[CoreFile]) -> Result<(), String> {
+             .iter()
+             .any(|ext| ext.is_empty() || ext.starts_with('.') || ext.contains('/'))
+         {
+-            return Err(format!("files.json [id={id}]:\ninvalid file extension"));
++            return Err(format!("files.json [id={id}]：\n文件扩展名无效"));
+         }
+         if f.user_selected && f.extensions.is_empty() {
+             return Err(format!(
+-                "files.json [id={id}]:\nuser_selected requires extensions"
++                "files.json [id={id}]：\nuser_selected 需要设置 extensions"
+             ));
+         }
+ 
+         if let Some(filename) = f.filename.as_ref() {
+             if !validate_subpath(filename.as_str()) {
+                 return Err(format!(
+-                    "files.json [id={id}]:\ninvalid filename '{filename}'"
++                    "files.json [id={id}]：\n文件名「{filename}」无效"
+                 ));
+             }
+         }
+@@ -416,7 +416,7 @@ fn validate_files(files: &[CoreFile]) -> Result<(), String> {
+                 && file_0.is_some_and(|f0| f0.user_selected && (!f0.optional || f.optional));
+             if !valid_f0 {
+                 return Err(format!(
+-                    "files.json [id={id}]:\ninvalid dependent_on_0 configuration"
++                    "files.json [id={id}]：\ndependent_on_0 配置无效"
+                 ));
+             }
+         }
+@@ -425,14 +425,14 @@ fn validate_files(files: &[CoreFile]) -> Result<(), String> {
+             || f.max_transfer_speed > MAX_TRANSFER_SPEED_KBS
+         {
+             return Err(format!(
+-                "files.json [id={id}]:\ninvalid max_transfer_speed {}",
++                "files.json [id={id}]：\nmax_transfer_speed {} 无效",
+                 f.max_transfer_speed
+             ));
+         }
+ 
+         if !f.on_demand && (f.address % 4 != 0 || f.address >= FRAMEWORK_ADDR_START) {
+             return Err(format!(
+-                "files.json [id={id}]: invalid address 0x{:08X}",
++                "files.json [id={id}]：地址 0x{:08X} 无效",
+                 f.address
+             ));
+         }
+@@ -444,17 +444,17 @@ fn validate_settings(settings: &[CoreSetting]) -> Result<(), String> {
+     for (i, s) in settings.iter().enumerate() {
+         let id = s.id;
+         if settings[..i].iter().any(|prev| prev.id == id) {
+-            return Err(format!("settings.json: duplicate setting id {id}"));
++            return Err(format!("settings.json：设置 ID {id} 重复"));
+         }
+         if s.address % 4 != 0 || s.address >= FRAMEWORK_ADDR_START {
+             return Err(format!(
+-                "settings.json [id={id}]:\ninvalid address 0x{:08X}",
++                "settings.json [id={id}]：\n地址 0x{:08X} 无效",
+                 s.address
+             ));
+         }
+         if !s.is_valid_value(s.default) {
+             return Err(format!(
+-                "settings.json [id={id}]:\ninvalid default value 0x{:X}",
++                "settings.json [id={id}]：\n默认值 0x{:X} 无效",
+                 s.default
+             ));
+         }
+@@ -469,12 +469,12 @@ fn try_read_json<T: serde::de::DeserializeOwned>(
+     let file = match File::open(core_dir.join(filename)) {
+         Ok(file) => file,
+         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+-        Err(e) => return Err(format!("Failed to open {filename}: {e}")),
++        Err(e) => return Err(format!("打开 {filename} 失败：{e}")),
+     };
+     let reader = BufReader::with_capacity(256, file);
+     serde_json::from_reader(reader)
+         .map(Some)
+-        .map_err(|e| format!("Invalid {filename}: {e}"))
++        .map_err(|e| format!("{filename} 无效：{e}"))
+ }
+ 
+ fn get_device_target() -> &'static str {
+@@ -502,7 +502,7 @@ where
+         type Value = Vec<T>;
+ 
+         fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+-            write!(f, "a list with at most {MAX} items")
++            write!(f, "最多包含 {MAX} 项的列表")
+         }
+ 
+         fn visit_seq<A: serde::de::SeqAccess<'de>>(
+@@ -512,7 +512,7 @@ where
+             while let Some(elem) = seq.next_element()? {
+                 if self.0.len() == MAX {
+                     return Err(serde::de::Error::custom(format_args!(
+-                        "too many items (max {MAX})"
++                        "项目过多（最多 {MAX} 项）"
+                     )));
+                 }
+                 self.0.push(elem);
+@@ -540,7 +540,7 @@ where
+         IntOrStr::Str(str) => str
+             .strip_prefix("0x")
+             .and_then(|s| u32::from_str_radix(s, 16).ok())
+-            .ok_or_else(|| serde::de::Error::custom("expected int or hex string")),
++            .ok_or_else(|| serde::de::Error::custom("应为整数或十六进制字符串")),
+     }
+ }
+ 
+diff --git a/src/input/mod.rs b/src/input/mod.rs
+index 5770f7d..58d6fc1 100644
+--- a/src/input/mod.rs
++++ b/src/input/mod.rs
+@@ -214,7 +214,7 @@ impl InputManager {
+             state: InputState::default(),
+         });
+         ui::send(ui::Message::Notification(ui::Notification::new_short(
+-            "Gamepad connected".to_string(),
++            "手柄已连接".to_string(),
+         )));
+         self.update_ui();
+         self.sync_fpga();
+@@ -234,7 +234,7 @@ impl InputManager {
+             *slot = None;
+         }
+         ui::send(ui::Message::Notification(ui::Notification::new_short(
+-            "Gamepad disconnected".to_string(),
++            "手柄已断开".to_string(),
+         )));
+         self.update_ui();
+         self.sync_fpga();
+diff --git a/src/power.rs b/src/power.rs
+index 6fe8163..9ec2034 100644
+--- a/src/power.rs
++++ b/src/power.rs
+@@ -66,7 +66,7 @@ impl PowerManager {
+             }
+             if fire {
+                 ui::send(ui::Message::Notification(ui::Notification::new_alert(
+-                    "Low battery".into(),
++                    "电量低".into(),
+                 )));
+             }
+         }
+@@ -75,7 +75,7 @@ impl PowerManager {
+             if battery_voltage <= CUTOFF_VOLTAGE && !vbus {
+                 log::warn!("Battery critically low, powering off");
+                 ui::send(ui::Message::Notification(ui::Notification::new_alert(
+-                    "Critically low battery!\nShutting down...".into(),
++                    "电量极低！\n正在关机...".into(),
+                 )));
+ 
+                 std::thread::sleep(Duration::from_secs(3));
+diff --git a/src/ui/state/cores.rs b/src/ui/state/cores.rs
+index 98a1116..cf9a2c0 100644
+--- a/src/ui/state/cores.rs
++++ b/src/ui/state/cores.rs
+@@ -38,7 +38,7 @@ impl Model for FileListModel {
+ 
+         if name.is_empty() {
+             return Some(crate::ui::slint::FileListEntry {
+-                name: SharedString::from("[No Selection]"),
++                name: SharedString::from("[未选择]"),
+                 icon: FileIcon::Nope,
+             });
+         }
+@@ -99,7 +99,7 @@ impl UiState {
+                 .borrow()
+                 .root
+                 .unwrap()
+-                .invoke_set_title("Cores".into());
++                .invoke_set_title("核心".into());
+             worker::send(worker::Message::CoreFileCancelled);
+         });
+     }
+@@ -150,7 +150,7 @@ impl UiState {
+ 
+         let root = self.root.unwrap();
+         let backend = root.global::<Backend>();
+-        root.invoke_set_title(format!("Select {label}").into());
++        root.invoke_set_title(format!("选择{label}").into());
+         backend.set_core_file_select_label(label.into());
+         backend.set_core_file_select_list(slint::ModelRc::default());
+         backend.set_core_file_select_index(-1);
+@@ -257,7 +257,7 @@ impl UiState {
+     pub fn cores_set_error(&mut self, error: String) {
+         let root = self.root.unwrap();
+         let backend = root.global::<Backend>();
+-        root.invoke_set_title("Cores".into());
++        root.invoke_set_title("核心".into());
+         backend.set_core_error(error.into());
+         backend.set_core_subscreen(CoreSubscreen::Error);
+         root.invoke_set_screen(ScreenId::Cores);
+diff --git a/src/ui/state/mod.rs b/src/ui/state/mod.rs
+index 984c673..227d93f 100644
+--- a/src/ui/state/mod.rs
++++ b/src/ui/state/mod.rs
+@@ -150,7 +150,7 @@ impl UiState {
+ 
+                 if last_fw.is_some() {
+                     let notification = notifications::Notification::new_long(format!(
+-                        "Firmware updated to {}",
++                        "固件已更新至 {}",
+                         env!("CARGO_PKG_VERSION")
+                     ));
+                     self.queue_notification(state, notification);
+diff --git a/src/ui/state/settings.rs b/src/ui/state/settings.rs
+index bc6bc89..f302e34 100644
+--- a/src/ui/state/settings.rs
++++ b/src/ui/state/settings.rs
+@@ -48,70 +48,70 @@ mod settings {
+         name: "",
+         entries: &[
+             Entry::Screen {
+-                name: "About",
++                name: "关于",
+                 screen: ScreenId::About,
+             },
+             Entry::Subpage {
+-                name: "General",
++                name: "常规",
+                 page: &PAGE_GENERAL,
+             },
+             Entry::Subpage {
+-                name: "Dock",
++                name: "底座",
+                 page: &PAGE_DOCK,
+             },
+             Entry::Subpage {
+-                name: "Core: GB / GBC",
++                name: "核心：GB / GBC",
+                 page: &PAGE_CORE_GB,
+             },
+             Entry::Subpage {
+-                name: "Core: GBA",
++                name: "核心：GBA",
+                 page: &PAGE_CORE_GBA,
+             },
+         ],
+     };
+ 
+     pub static PAGE_GENERAL: Page = Page {
+-        name: "General",
++        name: "常规",
+         entries: &[
+             Entry::SystemDatetime {
+-                name: "Date and Time (UTC)",
++                name: "日期和时间（UTC）",
+             },
+             Entry::List {
+-                name: "Startup Action",
++                name: "启动动作",
+                 key: &keys::STARTUP_ACTION,
+-                choices: &["Main Menu", "Run Cartridge"],
++                choices: &["主菜单", "运行卡带"],
+             },
+             Entry::Checkbox {
+-                name: "Require long press to power on (*)",
++                name: "开机需长按电源键 (*)",
+                 key: &keys::DEEP_SLEEP,
+             },
+             Entry::List {
+-                name: "Auto-dim screen on inactivity",
++                name: "无操作时自动调暗屏幕",
+                 key: &keys::DIM_TIMEOUT,
+-                choices: &["1 min", "3 min", "5 min", "Never"],
++                choices: &["1 分钟", "3 分钟", "5 分钟", "从不"],
+             },
+         ],
+     };
+ 
+     pub static PAGE_DOCK: Page = Page {
+-        name: "Dock",
++        name: "底座",
+         entries: &[
+             Entry::Checkbox {
+-                name: "Swap A/B and X/Y",
++                name: "交换 A/B 与 X/Y 按键",
+                 key: &keys::DOCK_SWAP_ABXY,
+             },
+             Entry::Checkbox {
+-                name: "Use built-in screen when docked",
++                name: "连接底座时使用内置屏幕",
+                 key: &keys::DOCK_USE_BUILTIN_SCREEN,
+             },
+         ],
+     };
+ 
+     pub static PAGE_CORE_GB: Page = Page {
+-        name: "Core: GB / GBC",
++        name: "核心：GB / GBC",
+         entries: &[
+             Entry::Checkbox {
+-                name: "Enable GB mode",
++                name: "启用 GB 模式",
+                 key: &keys::GB_IS_DMG,
+             },
+             // Entry::Checkbox {
+@@ -119,36 +119,36 @@ mod settings {
+             //     key: &keys::GB_SKIP_BOOT_ANIM,
+             // },
+             Entry::List {
+-                name: "GBC Color Corrections",
++                name: "GBC 色彩校正",
+                 key: &keys::CGB_COLOR_PROFILE,
+-                choices: &["None", "GBC", "GBA", "GBA SP"],
++                choices: &["无", "GBC", "GBA", "GBA SP"],
+             },
+             Entry::List {
+-                name: "GB Color Palette",
++                name: "GB 调色板",
+                 key: &keys::DMG_COLOR_PALETTE,
+-                choices: &["Grayscale", "DMG Green", "GB Pocket"],
++                choices: &["灰度", "DMG 绿", "GB Pocket"],
+             },
+         ],
+     };
+ 
+     pub static PAGE_CORE_GBA: Page = Page {
+-        name: "Core: GBA",
++        name: "核心：GBA",
+         entries: &[
+             // Entry::Checkbox {
+             //     name: "Skip Boot Animation",
+             //     key: &keys::GBA_SKIP_BOOT_ANIM,
+             // },
+             Entry::List {
+-                name: "Color Corrections",
++                name: "色彩校正",
+                 key: &keys::GBA_COLOR_PROFILE,
+-                choices: &["None", "GBA", "GBA SP", "NDS", "NDS Lite", "NSO GBA"],
++                choices: &["无", "GBA", "GBA SP", "NDS", "NDS Lite", "NSO GBA"],
+             },
+             Entry::Checkbox {
+-                name: "Enable Game Boy Player",
++                name: "启用 Game Boy Player",
+                 key: &keys::GBA_ENABLE_GBP,
+             },
+             Entry::Checkbox {
+-                name: "Warn about missing BIOS",
++                name: "缺少 BIOS 时提醒",
+                 key: &keys::GBA_BIOS_WARNING,
+             },
+         ],
+@@ -229,7 +229,7 @@ impl UiState {
+         backend.set_settings_index(selected_item as i32);
+ 
+         // Should be in Slint, but there isn't a good way to do it
+-        let mut title = "Settings".to_shared_string();
++        let mut title = "设置".to_shared_string();
+         if !page.name.is_empty() {
+             title.push_str(": ");
+             title.push_str(page.name);

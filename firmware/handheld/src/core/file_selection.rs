@@ -89,12 +89,10 @@ impl CoreManager {
 
     /// Called if a file selection is cancelled.
     pub fn cancel_file_select(&mut self) {
-        if !matches!(self.stage, Stage::LoadSelectFile(_)) {
-            return;
-        }
         // TODO support multiple file select (go back to previous file)
         log::info!("File select cancelled");
-        self.reset_state();
+        self.core_info = None;
+        self.stage = Stage::Idle;
     }
 
     fn send_core_file_list(&self, path: &Path) {
@@ -103,7 +101,7 @@ impl CoreManager {
             Err(e) => {
                 log::warn!("Error listing directory: {:?}", e);
                 ui::send(ui::Message::CoreFileSelectError(format!(
-                    "Error listing directory:\n{}",
+                    "读取目录失败：\n{}",
                     e,
                 )));
                 Vec::new()
@@ -113,7 +111,7 @@ impl CoreManager {
         ui::send(ui::Message::CoreFileSelectList(files));
         if truncated {
             let message =
-                format!("More than {FILE_LIST_MAX} items in directory:\nsome items will be hidden");
+                format!("目录中的项目超过 {FILE_LIST_MAX} 个：\n部分项目将被隐藏");
             ui::send(ui::Message::CoreFileSelectError(message));
         }
     }

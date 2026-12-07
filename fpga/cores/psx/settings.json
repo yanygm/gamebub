@@ -1,0 +1,244 @@
+{
+  "settings": [
+    {
+      "id": 0,
+      "label": "Reset Core",
+      "address": "0x2000",
+      "type": "action",
+      "value": 1,
+      "resume_after": true
+    },
+    {
+      "id": 6,
+      "label": "Save State",
+      "address": "0x14",
+      "type": "action",
+      "value": 1,
+      "save_after": true,
+      "resume_after": true
+    },
+    {
+      "id": 7,
+      "label": "Load State",
+      "address": "0x14",
+      "type": "action",
+      "value": 2,
+      "resume_after": true,
+      "result": {
+        "address": "0x1C",
+        "timeout_ms": 3000,
+        "messages": [
+          { "value": 0, "text": "State {8} did not load in time" },
+          { "value": 1, "text": "State {8} loaded" },
+          { "value": 2, "text": "No state in slot {8}" },
+          { "value": 3, "text": "State {8} could not be loaded" }
+        ]
+      }
+    },
+    {
+      "id": 8,
+      "label": "State Slot",
+      "address": "0x18",
+      "default": 0,
+      "type": "list",
+      "items": [
+        {
+          "label": "1",
+          "value": 0
+        },
+        {
+          "label": "2",
+          "value": 1
+        },
+        {
+          "label": "3",
+          "value": 2
+        },
+        {
+          "label": "4",
+          "value": 3
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "label": "Region",
+      "address": "0x0",
+      "mask": "0xFFFFFFFC",
+      "default": 3,
+      "type": "list",
+      "items": [
+        {
+          "label": "Auto",
+          "value": 3
+        },
+        {
+          "label": "US",
+          "value": 0
+        },
+        {
+          "label": "Japan",
+          "value": 1
+        },
+        {
+          "label": "Europe",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "label": "Video",
+      "address": "0x0",
+      "mask": "0xFFFFFEFB",
+      "default": "0x100",
+      "type": "list",
+      "items": [
+        {
+          "label": "Auto",
+          "value": "0x100"
+        },
+        {
+          "label": "NTSC",
+          "value": 0
+        },
+        {
+          "label": "PAL",
+          "value": 4
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "label": "Scanlines",
+      "address": "0x20",
+      "mask": "0xFFFFFFFC",
+      "default": 2,
+      "type": "list",
+      "items": [
+        {
+          "label": "Off",
+          "value": 0
+        },
+        {
+          "label": "50%",
+          "value": 1
+        },
+        {
+          "label": "75%",
+          "value": 2
+        },
+        {
+          "label": "100%",
+          "value": 3
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "label": "CRT Mask",
+      "address": "0x20",
+      "mask": "0xFFFFFFF3",
+      "default": 4,
+      "type": "list",
+      "items": [
+        {
+          "label": "Off",
+          "value": 0
+        },
+        {
+          "label": "25%",
+          "value": 4
+        },
+        {
+          "label": "50%",
+          "value": 8
+        },
+        {
+          "label": "75%",
+          "value": 12
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "label": "Mask Type",
+      "address": "0x20",
+      "mask": "0xFFFFFFEF",
+      "default": "0x10",
+      "type": "list",
+      "items": [
+        {
+          "label": "RGB Stripes",
+          "value": 0
+        },
+        {
+          "label": "Magenta/Green",
+          "value": "0x10"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "label": "Sharpness",
+      "address": "0x20",
+      "mask": "0xFFFFFFDF",
+      "default": "0x20",
+      "type": "list",
+      "items": [
+        {
+          "label": "Sharp",
+          "value": 0
+        },
+        {
+          "label": "Soft",
+          "value": "0x20"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "label": "Controller",
+      "address": "0x0",
+      "mask": "0xFFFFFF9F",
+      "default": 0,
+      "type": "list",
+      "items": [
+        {
+          "label": "Digital",
+          "value": 0
+        },
+        {
+          "label": "Analog",
+          "value": "0x20"
+        },
+        {
+          "label": "DualShock",
+          "value": "0x40"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "label": "Multitap",
+      "address": "0x0",
+      "mask": "0xFFFFFFE7",
+      "default": 0,
+      "type": "list",
+      "items": [
+        {
+          "label": "Off",
+          "value": 0
+        },
+        {
+          "label": "Digital",
+          "value": "0x08"
+        },
+        {
+          "label": "Analog",
+          "value": "0x10"
+        }
+      ]
+    }
+  ]
+}

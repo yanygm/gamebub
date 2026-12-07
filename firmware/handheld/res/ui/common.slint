@@ -1,5 +1,4 @@
-import "../fonts/ark-pixel-12px-proportional.ttf";
-import "../fonts/ark-pixel-12px-proportional-bold.ttf";
+import "../fonts/fusion-pixel-12px-proportional-zh_hans.ttf";
 import {
     SettingEntry,
     SettingValue,
@@ -20,6 +19,7 @@ export enum ScreenId {
     Game,
     Settings,
     Tools,
+    Error,
     About,
     Cores,
 }
@@ -70,22 +70,24 @@ export global Backend {
 
     in property <int> battery-level: 11;
 
+    in property <string> error-text: "";
+
     in property <bool> notification-visible: false;
-    in property <string> notification-text: "I am a notification!";
+    in property <string> notification-text: "我是一条通知！";
 
     in property <[SettingEntry]> settings: [
         {
-            name: "list",
+            name: "列表",
             type: SettingType.list,
-            choices: ["Low", "Medium", "High"],
+            choices: ["低", "中", "高"],
             value: { int-value: 1 }
         },
-        { name: "check 1", type: SettingType.checkbox, value: { bool-value: true } },
-        { name: "check 2", type: SettingType.checkbox, value: { bool-value: false } },
-        { name: "check 3", type: SettingType.checkbox, value: { bool-value: true } },
-        { name: "subpage", type: SettingType.subpage },
+        { name: "复选框 1", type: SettingType.checkbox, value: { bool-value: true } },
+        { name: "复选框 2", type: SettingType.checkbox, value: { bool-value: false } },
+        { name: "复选框 3", type: SettingType.checkbox, value: { bool-value: true } },
+        { name: "子页面", type: SettingType.subpage },
         {
-            name: "datetime",
+            name: "日期时间",
             type: SettingType.datetime,
             value: { datetime-value: { year: 2024, month: 3, day: 31, hour: 9, min: 30 } }
         },

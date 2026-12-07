@@ -2,21 +2,21 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum CoreError {
-    #[error("Cannot open file {0}")]
+    #[error("无法打开文件 {0}")]
     CannotOpenFile(String),
-    #[error("Failed to load file {0}:\n{1}")]
+    #[error("加载文件 {0} 失败：\n{1}")]
     FailedLoadFile(String, String),
-    #[error("Failed to save file {0}:\n{1}")]
+    #[error("保存文件 {0} 失败：\n{1}")]
     FailedSaveFile(String, String),
-    #[error("File {0} wrong size:\nExpected {1} bytes\nActually {2} bytes")]
+    #[error("文件 {0} 大小错误：\n期望 {1} 字节\n实际 {2} 字节")]
     FileWrongSize(String, u32, u32),
-    #[error("File {0} too big:\nMaximum {1} bytes\nActually {2} bytes")]
+    #[error("文件 {0} 过大：\n最大 {1} 字节\n实际 {2} 字节")]
     FileTooBig(String, u32, u32),
-    #[error("Core command {0:04X} timed out")]
+    #[error("核心命令 {0:04X} 超时")]
     CommandTimeout(u32),
-    #[error("Core command {0:04X} failed")]
+    #[error("核心命令 {0:04X} 失败")]
     CommandFailed(u32),
-    #[error("Timed out waiting for core to be ready")]
+    #[error("等待核心就绪超时")]
     CoreReadyTimeout,
     #[error("{0}")]
     Other(String),

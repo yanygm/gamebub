@@ -18,7 +18,6 @@ pub use files_on_demand::OnDemandFile;
 pub use handler::CoreHandler;
 use handler::CoreHandlerImpl;
 pub use info::*;
-pub use runtime_info::*;
 use settings::CoreSettings;
 
 mod command;
@@ -28,7 +27,6 @@ mod files;
 mod files_on_demand;
 mod handler;
 pub mod info;
-pub mod runtime_info;
 pub mod settings;
 
 static CORE_MANAGER: LazyLock<Mutex<CoreManager>> =
@@ -44,8 +42,8 @@ pub const CORE_POLL_INTERVAL: Duration = Duration::from_millis(5);
 
 pub struct CoreManager {
     stage: Stage,
+    listed_cores: bool,
     core_info: Option<info::CoreInfo>,
-    runtime_info: Option<CoreRuntimeInfo>,
     core_handler: CoreHandlerImpl,
     core_settings: Option<CoreSettings>,
     selected_files: Vec<Option<PathBuf>>,
@@ -70,7 +68,7 @@ impl CoreManager {
     fn new() -> Self {
         CoreManager {
             core_info: None,
-            runtime_info: None,
+            listed_cores: false,
             stage: Stage::Idle,
             core_handler: CoreHandlerImpl::None,
             core_settings: None,
@@ -86,6 +84,11 @@ impl CoreManager {
 
     /// Find and list all cores (UI)
     pub fn list_cores(&mut self) {
+        if self.listed_cores {
+            // Already sent the list to the UI, ignore duplicate request.
+            return;
+        }
+
         let list = info::list_cores();
         ui::send(ui::Message::CoreList(list));
     }
@@ -187,8 +190,7 @@ impl CoreManager {
         self.reset_state();
     }
 
-    pub fn exit_core(&mut self, notify_ui: bool) {
-        let was_cartridge = self.run_cartridge;
+    pub fn exit_core(&mut self) {
         if self.stage == Stage::Running {
             let _ = self.run_core_command(&[command::CORE_HALT], &mut [], NOTIFY_TIMEOUT);
 
@@ -210,24 +212,17 @@ impl CoreManager {
 
         // And go back to the boot bitstream
         bitstream::program_boot();
-        if notify_ui {
-            ui::send(ui::Message::ExitGame {
-                to_main_menu: was_cartridge,
-            });
-        }
     }
 
     fn reset_state(&mut self) {
         self.core_info = None;
-        self.runtime_info = None;
         self.core_handler = CoreHandlerImpl::None;
         self.core_settings = None;
         self.stage = Stage::Idle;
-        self.run_cartridge = false;
         self.selected_files.clear();
         self.open_on_demand_file = None;
 
-        InputManager::lock().clear_core_runtime_info();
+        InputManager::lock().clear_core_input_caps();
 
         let _ = Device::lock()
             .fpga
@@ -271,7 +266,7 @@ impl CoreManager {
 
     fn finish_loading(&mut self) {
         if let Err(e) = self.finish_loading_inner() {
-            self.exit_core(false);
+            self.exit_core();
             ui::send(ui::Message::CoreLoadError(e.to_string()));
         }
     }
@@ -281,20 +276,15 @@ impl CoreManager {
 
         // Wait for the core to be ready for setup.
         self.poll_core_status(command::STATUS_SETUP, SETUP_TIMEOUT)?;
-        ui::send(ui::Message::CoreLoading);
+        ui::send(ui::Message::EnterGame);
         ui::send(ui::Message::Redraw);
 
-        // Read core runtime metadata and capabilities.
-        let runtime_info = CoreRuntimeInfo::read();
-        log::info!(
-            "Core runtime info: fw={:08X}, clk={}Hz, video={}x{}",
-            runtime_info.framework_version,
-            runtime_info.sysclk_hz,
-            runtime_info.video_width,
-            runtime_info.video_height,
-        );
-        self.runtime_info = Some(runtime_info);
-        InputManager::lock().set_core_runtime_info(&runtime_info);
+        // Read core runtime metadata
+        let caps = Device::lock()
+            .fpga
+            .read_u32(fpga::REG_INFO_INPUT_CAPS)
+            .unwrap();
+        InputManager::lock().set_core_input_caps(caps);
 
         let cart_power = match self.core_info.as_ref().unwrap().uses_cartridge {
             CoreCartridgeMode::No => false,

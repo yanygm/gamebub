@@ -36,8 +36,6 @@ pub enum Message {
     RunCartridge,
     /// The idle timer has expired
     IdleTimerExpired,
-    /// Battery state is critical: shut down device
-    BatteryCriticalShutdown,
 
     /// Fetch the list of cores
     FetchCoreList,
@@ -154,14 +152,9 @@ fn dispatch(message: Message) {
                 Device::lock().power_off();
             }
         }
-        Message::BatteryCriticalShutdown => {
-            std::thread::sleep(std::time::Duration::from_secs(3));
-            CoreManager::lock().prepare_for_power_off();
-            Device::lock().power_off();
-        }
         Message::FetchCoreList => CoreManager::lock().list_cores(),
         Message::RunCore(id) => CoreManager::lock().run_core(&id, false),
-        Message::ExitCore => CoreManager::lock().exit_core(true),
+        Message::ExitCore => CoreManager::lock().exit_core(),
         Message::ResetCore => CoreManager::lock().reset_core(),
         Message::CoreFileSelected(file) => CoreManager::lock().handle_file_selected(file),
         Message::CoreFileCancelled => CoreManager::lock().cancel_file_select(),

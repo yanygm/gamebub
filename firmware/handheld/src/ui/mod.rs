@@ -61,15 +61,13 @@ pub enum Message {
     /// The state of the buttons have changed.
     Button(ButtonMap),
     /// Battery status has changed.
-    BatteryStatus { level: Option<f32>, charging: bool },
+    BatteryStatus { level: f32 },
     /// Redraw the entire screen (e.g. after a display change)
     Redraw,
-    /// Show the in-core loading screen while a core initializes
-    CoreLoading,
     /// Go to the "Game" screen
     EnterGame,
-    /// Returned from a core back to boot UI
-    ExitGame { to_main_menu: bool },
+    /// Enter the error screen, and show the given error
+    FatalError(String),
     /// Internal input state changed
     InputState(input::InputState),
     /// Show a notification
@@ -372,10 +370,8 @@ impl UI {
                 }
                 self.reset_idle_timer();
             }
-            Message::BatteryStatus { level, .. } => {
-                if let Some(level) = level {
-                    self.state.borrow_mut().update_battery_level(level);
-                }
+            Message::BatteryStatus { level } => {
+                self.state.borrow_mut().update_battery_level(level);
             }
             Message::Redraw => {
                 log::info!("Refreshing screen");
@@ -386,24 +382,11 @@ impl UI {
                     .renderer
                     .set_repaint_buffer_type(RepaintBufferType::NewBuffer);
             }
-            Message::CoreLoading => {
-                self.root
-                    .global::<slint::Backend>()
-                    .set_core_is_loading(true);
-                self.root.invoke_set_screen(slint::ScreenId::Game);
-            }
             Message::EnterGame => {
                 self.root
                     .global::<slint::Backend>()
                     .set_core_is_loading(false);
                 self.root.invoke_set_screen(slint::ScreenId::Game);
-            }
-            Message::ExitGame { to_main_menu } => {
-                if to_main_menu {
-                    self.root.invoke_set_screen(slint::ScreenId::MainMenu);
-                } else {
-                    self.root.invoke_set_screen(slint::ScreenId::Cores);
-                }
             }
             Message::CoreLoadProgress(progress) => {
                 self.root
@@ -412,6 +395,12 @@ impl UI {
                 self.root
                     .global::<slint::Backend>()
                     .set_core_progress(progress * 100.0);
+            }
+            Message::FatalError(error) => {
+                self.root
+                    .global::<slint::Backend>()
+                    .set_error_text(error.into());
+                self.root.invoke_set_screen(slint::ScreenId::Error);
             }
             Message::InputState(state) => InputManager::lock().update_state(state),
             Message::Notification(notification) => {

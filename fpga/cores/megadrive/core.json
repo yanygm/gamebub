@@ -1,0 +1,28 @@
+{
+  "min_firmware": "1.1.0-beta.5",
+  "metadata": {
+    "id": "yanygm.MegaDrive",
+    "name": "Mega Drive",
+    "author": "yanygm",
+    "description": "Game Bub port of the Nuked-MD MegaDrive/Genesis core, based on yanygm/MegaDrive",
+    "version": "0.1.3-no-test-pattern.1",
+    "release_date": "2026-12-05",
+    "url": "https://github.com/yanygm/MegaDrive",
+    "license": "GPL-3.0-or-later"
+  },
+  "bitstreams": [
+    {
+      "target": "gamebub_rev4",
+      "filename": "megadrive_rev4.bit"
+    }
+  ],
+  "hardware": {
+    "cartridge_enable": "no"
+  },
+  "statistics": [
+    {
+      "label": "VDP video trace",
+      "address": "0x1014"
+    }
+  ]
+}

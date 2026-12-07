@@ -59,7 +59,7 @@ export component DatetimePicker {
         }
 
         Text {
-            text: dt.hour >= 12 ? "PM" : "AM";
+            text: dt.hour >= 12 ? "下午" : "上午";
             color: !selected ? black : gray;
         }
     }

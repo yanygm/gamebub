@@ -1,0 +1,28 @@
+{
+  "min_firmware": "1.1.0-beta.5",
+  "metadata": {
+    "id": "jeremy.SNES",
+    "name": "Super Nintendo",
+    "author": "jeremy",
+    "description": "MiSTer SNES port with Super FX, SA-1, CX4, DSP-1/2/3/4, S-DD1, save states, and CRT filter",
+    "version": "0.2.3",
+    "license": "GPL-3.0-or-later"
+  },
+  "bitstreams": [
+    { "target": "gamebub_rev4", "filename": "snes_rev4.bit" }
+  ],
+  "hardware": {
+    "cartridge_enable": "no"
+  },
+  "statistics": [
+    { "label": "ROM stalls", "address": "0x1008" },
+    { "label": "WRAM stalls", "address": "0x100C" },
+    { "label": "BSRAM stalls", "address": "0x1010" },
+    { "label": "queue-full stalls", "address": "0x1028" },
+    { "label": "save-state stalls", "address": "0x1078" },
+    { "label": "worst 49 ms", "address": "0x1040", "percent_of": "0x100000" },
+    { "label": "worst 49 ms ROM", "address": "0x1044", "percent_of": "0x100000" },
+    { "label": "worst 49 ms WRAM", "address": "0x1048", "percent_of": "0x100000" },
+    { "label": "worst 49 ms BSRAM", "address": "0x104C", "percent_of": "0x100000" }
+  ]
+}

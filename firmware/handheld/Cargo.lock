@@ -1939,7 +1939,7 @@ dependencies = [
 
 [[package]]
 name = "handheld"
-version = "1.1.0"
+version = "1.1.0-beta5"
 dependencies = [
  "anyhow",
  "arrayvec",
@@ -1957,6 +1957,7 @@ dependencies = [
  "log",
  "natord",
  "postcard",
+ "regex",
  "serde",
  "serde_json",
  "slint",
@@ -2180,8 +2181,6 @@ dependencies = [
 [[package]]
 name = "i-slint-core"
 version = "1.12.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dc384a0a106e7bc1aaf6fbf06d5a4d0d8e51a4bc5ff5ce36dbe559620aef4533"
 dependencies = [
  "auto_enums",
  "bitflags 2.13.1",

@@ -1,3 +1,7 @@
 /.vscode
 /.embuild
 /target
+/.workbuddy/
+.DS_Store
+**/.DS_Store
+/gamebub-*.uf2

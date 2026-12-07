@@ -183,7 +183,7 @@ impl CoreManager {
             };
 
             let read_duration = result
-                .map_err(|_| FailedLoadFile(info.label.to_string(), "I/O error".to_string()))?;
+                .map_err(|_| FailedLoadFile(info.label.to_string(), "I/O 错误".to_string()))?;
 
             let duration = start_time.elapsed();
             self.run_core_command(
@@ -227,7 +227,7 @@ impl CoreManager {
             if let Some(info) = core.files.iter().find(|f| f.id == file.id) {
                 if !info.read_only {
                     file.file.sync_all().map_err(|_| {
-                        FailedSaveFile(info.label.to_string(), "Sync failed".to_string())
+                        FailedSaveFile(info.label.to_string(), "同步失败".to_string())
                     })?;
                 }
             }
@@ -269,7 +269,7 @@ impl CoreManager {
                 .create(true)
                 .truncate(false)
                 .open(path)
-                .map_err(|_| FailedSaveFile(info.label.to_string(), "Open failed".to_string()))?;
+                .map_err(|_| FailedSaveFile(info.label.to_string(), "打开失败".to_string()))?;
             let old_size = file.metadata().map(|m| m.len()).unwrap_or(u64::MAX);
             let mut scratch = crate::bitstream::SCRATCH.take().expect("scratch buffer");
             let buf = scratch.deref_mut();
@@ -290,7 +290,7 @@ impl CoreManager {
                     .spi_read(max_clock, command, address, data);
                 let write_start = Instant::now();
                 file.write_all(data).map_err(|_| {
-                    FailedSaveFile(info.label.to_string(), "Write failed".to_string())
+                    FailedSaveFile(info.label.to_string(), "写入失败".to_string())
                 })?;
                 write_duration += write_start.elapsed();
                 address += to_read as u32;
@@ -321,7 +321,7 @@ impl CoreManager {
                 .max(file_size as u64);
             if old_size > new_size {
                 file.set_len(new_size).map_err(|_| {
-                    FailedSaveFile(info.label.to_string(), "Truncate failed".to_string())
+                    FailedSaveFile(info.label.to_string(), "截断失败".to_string())
                 })?;
             }
         }

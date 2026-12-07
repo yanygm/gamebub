@@ -48,70 +48,70 @@ mod settings {
         name: "",
         entries: &[
             Entry::Screen {
-                name: "About",
+                name: "关于",
                 screen: ScreenId::About,
             },
             Entry::Subpage {
-                name: "General",
+                name: "常规",
                 page: &PAGE_GENERAL,
             },
             Entry::Subpage {
-                name: "Dock",
+                name: "底座",
                 page: &PAGE_DOCK,
             },
             Entry::Subpage {
-                name: "Core: GB / GBC",
+                name: "核心：GB / GBC",
                 page: &PAGE_CORE_GB,
             },
             Entry::Subpage {
-                name: "Core: GBA",
+                name: "核心：GBA",
                 page: &PAGE_CORE_GBA,
             },
         ],
     };
 
     pub static PAGE_GENERAL: Page = Page {
-        name: "General",
+        name: "常规",
         entries: &[
             Entry::SystemDatetime {
-                name: "Date and Time (UTC)",
+                name: "日期和时间（UTC）",
             },
             Entry::List {
-                name: "Startup Action",
+                name: "启动动作",
                 key: &keys::STARTUP_ACTION,
-                choices: &["Main Menu", "Run Cartridge"],
+                choices: &["主菜单", "运行卡带"],
             },
             Entry::Checkbox {
-                name: "Require long press to power on (*)",
+                name: "开机需长按电源键 (*)",
                 key: &keys::DEEP_SLEEP,
             },
             Entry::List {
-                name: "Auto-dim screen on inactivity",
+                name: "无操作时自动调暗屏幕",
                 key: &keys::DIM_TIMEOUT,
-                choices: &["1 min", "3 min", "5 min", "Never"],
+                choices: &["1 分钟", "3 分钟", "5 分钟", "从不"],
             },
         ],
     };
 
     pub static PAGE_DOCK: Page = Page {
-        name: "Dock",
+        name: "底座",
         entries: &[
             Entry::Checkbox {
-                name: "Swap A/B and X/Y",
+                name: "交换 A/B 与 X/Y 按键",
                 key: &keys::DOCK_SWAP_ABXY,
             },
             Entry::Checkbox {
-                name: "Use built-in screen when docked",
+                name: "连接底座时使用内置屏幕",
                 key: &keys::DOCK_USE_BUILTIN_SCREEN,
             },
         ],
     };
 
     pub static PAGE_CORE_GB: Page = Page {
-        name: "Core: GB / GBC",
+        name: "核心：GB / GBC",
         entries: &[
             Entry::Checkbox {
-                name: "Enable GB mode",
+                name: "启用 GB 模式",
                 key: &keys::GB_IS_DMG,
             },
             // Entry::Checkbox {
@@ -119,36 +119,36 @@ mod settings {
             //     key: &keys::GB_SKIP_BOOT_ANIM,
             // },
             Entry::List {
-                name: "GBC Color Corrections",
+                name: "GBC 色彩校正",
                 key: &keys::CGB_COLOR_PROFILE,
-                choices: &["None", "GBC", "GBA", "GBA SP"],
+                choices: &["无", "GBC", "GBA", "GBA SP"],
             },
             Entry::List {
-                name: "GB Color Palette",
+                name: "GB 调色板",
                 key: &keys::DMG_COLOR_PALETTE,
-                choices: &["Grayscale", "DMG Green", "GB Pocket"],
+                choices: &["灰度", "DMG 绿", "GB Pocket"],
             },
         ],
     };
 
     pub static PAGE_CORE_GBA: Page = Page {
-        name: "Core: GBA",
+        name: "核心：GBA",
         entries: &[
             // Entry::Checkbox {
             //     name: "Skip Boot Animation",
             //     key: &keys::GBA_SKIP_BOOT_ANIM,
             // },
             Entry::List {
-                name: "Color Corrections",
+                name: "色彩校正",
                 key: &keys::GBA_COLOR_PROFILE,
-                choices: &["None", "GBA", "GBA SP", "NDS", "NDS Lite", "NSO GBA"],
+                choices: &["无", "GBA", "GBA SP", "NDS", "NDS Lite", "NSO GBA"],
             },
             Entry::Checkbox {
-                name: "Enable Game Boy Player",
+                name: "启用 Game Boy Player",
                 key: &keys::GBA_ENABLE_GBP,
             },
             Entry::Checkbox {
-                name: "Warn about missing BIOS",
+                name: "缺少 BIOS 时提醒",
                 key: &keys::GBA_BIOS_WARNING,
             },
         ],
@@ -229,7 +229,7 @@ impl UiState {
         backend.set_settings_index(selected_item as i32);
 
         // Should be in Slint, but there isn't a good way to do it
-        let mut title = "Settings".to_shared_string();
+        let mut title = "设置".to_shared_string();
         if !page.name.is_empty() {
             title.push_str(": ");
             title.push_str(page.name);

@@ -163,7 +163,7 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
     val sram = new SramV0(addressWidth = 18, dataWidth = 16)
 
     // SDRAM
-    val sdram = new SdramV0(addressWidth = 13, dataWidth = 16, bankWidth = 2, chips = revision.numSdramChips)
+    val sdram = new SdramV0(addressWidth = 13, dataWidth = 16, bankWidth = 2, chips = revision.numSdramChips, dataDirPerBit = true)
   })
 
   //////////////////////////////////
@@ -228,9 +228,31 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
         video.colorDepthB,
       )
     }
+    case Some(video: VideoPullV0) => {
+      // The core produces the screen's pixels itself (see the video
+      // section); only its vertical blanking is used here. The frame size
+      // is nominal (it fits both the LCD and HDMI, so the scaling below
+      // works out; the pixels it computes are not used).
+      coreVideo.dataR := 0.U
+      coreVideo.dataG := 0.U
+      coreVideo.dataB := 0.U
+      coreVideo.dataEnable := false.B
+      coreVideo.hblank := false.B
+      coreVideo.vblank := video.vblank
+      (
+        640,
+        480,
+        video.framePeriod,
+        8,
+        8,
+        8,
+      )
+    }
     case Some(x) => throw new CoreException("Unknown 'video': " + x.getClass())
     case None => throw new CoreException("'video' is required")
   }
+  /** The core produces the pixels on demand ([[VideoPullV0]]): no frame buffers. */
+  val videoPull: Option[VideoPullV0] = core.getInterface("video").collect { case video: VideoPullV0 => video }
 
   // Video filter
   val videoFilterIn = Wire(ColorRGB(videoColorDepthR, videoColorDepthG, videoColorDepthB))
@@ -246,27 +268,44 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
       videoFilterOut := videoFilter.dataOut
       videoFilter.latency
     }
+    case Some(scaler: VideoScalerV0) => {
+      // (The scan and the frame read are wired in the video section.)
+      scaler.clock := io.clock_av
+      scaler.reset := videoFilterReset
+      scaler.dataIn := videoFilterIn
+      videoFilterOut := scaler.dataOut
+      scaler.latency
+    }
     case Some(x) => throw new CoreException("Unknown 'videoFilter': " + x.getClass())
     case None => {
       videoFilterOut := videoFilterIn.convertTo(videoFilterOut)
       0
     }
   }
+  /** A filter that scales the frame itself ([[VideoScalerV0]]). */
+  val videoScaler: Option[VideoScalerV0] =
+    core.getInterface("videoFilter").collect { case scaler: VideoScalerV0 => scaler }
 
   // Audio
-  val coreAudioData = Wire(new Bundle {
-    val left = SInt(16.W)
-    val right = SInt(16.W)
-  })
-  core.getInterface("audio") match {
+  val coreAudioData = Wire(new AudioV1.Sample)
+  /** The clock domain of coreAudioData. */
+  val coreAudioClock = Wire(Clock())
+  val coreAudio = core.getInterface("audio")
+  coreAudio match {
     case Some(audio: AudioV0) => {
       coreAudioData.left := audio.left
       coreAudioData.right := audio.right
+      coreAudioClock := clock
+    }
+    case Some(audio: AudioV1) => {
+      // coreAudioData: the sample being played (see the DAC output below).
+      coreAudioClock := audio.clock
     }
     case Some(x) => throw new CoreException("Unknown 'audio': " + x.getClass())
     case None => {
       coreAudioData.left := 0.S
       coreAudioData.right := 0.S
+      coreAudioClock := clock
     }
   }
 
@@ -357,7 +396,8 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
     }
   }
 
-  // SDRAM
+  // SDRAM. The chips share the bus; a chip the core does not use is
+  // deselected with its clock disabled (power-down).
   core.getInterface("sdram") match {
     case Some(sdram: SdramV0) => {
       assert(sdram.chips <= revision.numSdramChips)
@@ -369,7 +409,7 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
       io.sdram.bank := sdram.bank
       io.sdram.address := sdram.address
       io.sdram.dataOut := sdram.dataOut
-      io.sdram.dataDir := sdram.dataDir
+      io.sdram.dataDir := (if (sdram.dataDirPerBit) sdram.dataDir else Fill(16, sdram.dataDir.asUInt))
       sdram.dataIn := io.sdram.dataIn
 
       // Unused chips: nCS = 1, CKE = 0
@@ -389,7 +429,7 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
       io.sdram.bank := DontCare
       io.sdram.address := DontCare
       io.sdram.dataOut := DontCare
-      io.sdram.dataDir := false.B
+      io.sdram.dataDir := 0.U
     }
   }
 
@@ -574,8 +614,8 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
   val hdmiActive = controlDock.docked && !controlDock.useInternalScreen
   io.hdmiEnable := hdmiActive
 
-  // Double buffering
-  val framebuffers = (0 until 2).map(_ =>
+  // Double buffering (none for a core producing its pixels on demand)
+  val framebuffers = (0 until (if (videoPull.isEmpty) 2 else 0)).map(_ =>
     SRAM(
       videoWidth * videoHeight, UInt((videoColorDepthR + videoColorDepthG + videoColorDepthB).W),
       readPortClocks = Seq(io.clock_av), writePortClocks = Seq(), readwritePortClocks = Seq(clock)
@@ -610,7 +650,7 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
     val framebufferReadAddress = Wire(UInt(log2Ceil(videoWidth * videoHeight).W))
     val overlayReadAddress = Wire(UInt(log2Ceil(overlayWidth * overlayHeight).W))
 
-    val audioData = XpmCdcHandshake.continuous(clock, coreAudioData)
+    val audioData = XpmCdcHandshake.continuous(coreAudioClock, coreAudioData)
 
     // Buffering the read allows this to be a block ram instead of distributed ram
     // and an additional output buffer allows Vivado to improve timing.
@@ -619,18 +659,40 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
     val framebufferIndex = Wire(UInt(1.W))
     displayReadingFrame := framebufferIndex
     val lastFrameComplete = XpmCdcSingle(clock, regLastFrameComplete.asBool).asUInt
-    for (i <- 0 until 2) {
+    for (i <- framebuffers.indices) {
       framebuffers(i).readPorts(0).enable := framebufferIndex === i.U
       framebuffers(i).readPorts(0).address := framebufferReadAddress
     }
     val framebufferRead = MuxLookup(framebufferIndex, 0.U)(
-      (0 until 2).map(i => i.U -> RegNext(RegNext(framebuffers(i).readPorts(0).data)))
+      framebuffers.indices.map(i => i.U -> RegNext(RegNext(framebuffers(i).readPorts(0).data)))
     ).asTypeOf(ColorRGB(videoColorDepthR, videoColorDepthG, videoColorDepthB))
 
     // Apply core video filter
     videoFilterIn := framebufferRead
-    val framebufferColor = videoFilterOut
+    // A core producing its pixels on demand supplies the color itself (and
+    // draws its own border: it is always "in bounds").
+    val framebufferColor = videoPull.map(_.data).getOrElse(videoFilterOut)
     videoFilterReset := reset_av
+    videoPull.foreach { pull =>
+      pull.clock := io.clock_av
+      pull.reset := reset_av.asBool
+      // Driven by the HDMI / LCD scan below.
+      pull.x := DontCare
+      pull.y := DontCare
+      pull.screenWidth := DontCare
+      pull.screenHeight := DontCare
+      pull.columnMajor := DontCare
+      pull.frameStart := false.B
+    }
+    videoScaler.foreach { scaler =>
+      // Driven by the HDMI / LCD scan below (see `scalerRead`).
+      scaler.x := DontCare
+      scaler.y := DontCare
+      scaler.screenWidth := DontCare
+      scaler.screenHeight := DontCare
+      scaler.columnMajor := DontCare
+      scaler.hdmi := DontCare
+    }
 
     // Similar for overlay framebuffer.
     overlayFramebuffer.readPorts(0).enable := true.B
@@ -650,6 +712,11 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
 
     val framebufferInBounds = Wire(Bool())
     val overlayInBounds = Wire(Bool())
+    /** A scaler's frame read: the framebuffer pixel it names (it draws the border too: it is always "in bounds"). */
+    def scalerRead(scaler: VideoScalerV0): Unit = {
+      framebufferReadAddress := (scaler.frameY * videoWidth.U + scaler.frameX)(framebufferReadAddress.getWidth - 1, 0)
+      framebufferInBounds := true.B
+    }
     val videoOutput = ColorRGB(8, 8, 8).make(r = 0, g = 0, b = 0)
     val darkenVideo = XpmCdcSingle(clock, controlVideoFilter.darken)
     when (framebufferInBounds) {
@@ -731,6 +798,26 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
         videoX < (videoOffsetX + (videoWidth * videoScale)).U &&
         videoY >= videoOffsetY.U &&
         videoY < (videoOffsetY + (videoHeight * videoScale)).U
+      videoScaler.foreach { scaler =>
+        // Row by row; the position runs `latency` pixels ahead along the row.
+        scaler.x := videoX + scaler.latency.U
+        scaler.y := videoY
+        scaler.screenWidth := screenWidth.U
+        scaler.screenHeight := screenHeight.U
+        scaler.columnMajor := false.B
+        scaler.hdmi := true.B
+        scalerRead(scaler)
+      }
+      videoPull.foreach { pull =>
+        // Row by row; the request runs `latency` pixels ahead along the row.
+        pull.x := videoX + pull.latency.U
+        pull.y := videoY
+        pull.screenWidth := screenWidth.U
+        pull.screenHeight := screenHeight.U
+        pull.columnMajor := false.B
+        pull.frameStart := hdmiFramePulse && !RegNext(hdmiFramePulse)
+        framebufferInBounds := true.B
+      }
 
       // Scale overlay
       val overlayScale = (screenWidth / overlayWidth).min(screenHeight / overlayHeight)
@@ -779,6 +866,61 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
         dpiY >= videoOffsetY.U &&
         dpiY < (videoOffsetY + (videoHeight * videoScale)).U
 
+      /**
+       * The screen pixel `ahead` pixels ahead of the driver's along its scan
+       * line, in 10-bit (wrapping) coordinates (before the display offset),
+       * so that the first pixels of a line are asked for from its blanking.
+       *
+       * The driver's counter is only as wide as its line's pixels need (9
+       * bits for 480), so in the blanking before a line it wraps through
+       * values of the line's own pixels (451-511 on the rev 4 LCD): from the
+       * end of a line (a value past its pixels) to the next one's first
+       * pixel (0), it counts as negative, so that what is asked for in the
+       * blanking falls outside the screen.
+       */
+      def scanAhead(ahead: Int): (UInt, UInt) = {
+        val lineX = dpiDriverIo.pixelX
+        val lineLength = if (revision.displayRotate) screenHeight else screenWidth
+        val pastLine = RegInit(true.B)
+        when (lineX >= lineLength.U) {
+          pastLine := true.B
+        } .elsewhen (lineX === 0.U) {
+          pastLine := false.B
+        }
+        val blanking = lineX >= lineLength.U || (pastLine && lineX =/= 0.U)
+        val lineX10 = Mux(blanking, lineX.pad(10) + (1024 - (1 << lineX.getWidth)).U, lineX.pad(10))
+        val aheadX = lineX10 + ahead.U
+        val x = if (revision.displayRotate) dpiDriverIo.pixelY else aheadX
+        val y = if (revision.displayRotate) aheadX else dpiDriverIo.pixelY
+        (x.pad(10), y.pad(10))
+      }
+      videoScaler.foreach { scaler =>
+        // As for a core's on-demand pixels below.
+        val (x, y) = scanAhead(scaler.latency)
+        scaler.x := x + ((-revision.displayOffsetX) & 0x3FF).U
+        scaler.y := y
+        scaler.screenWidth := screenWidth.U
+        scaler.screenHeight := screenHeight.U
+        scaler.columnMajor := revision.displayRotate.B
+        scaler.hdmi := false.B
+        scalerRead(scaler)
+      }
+      videoPull.foreach { pull =>
+        // The request runs `latency` pixels ahead along the driver's scan
+        // line (see `scanAhead`). The display offset is applied to x, so
+        // that a picture centered on the screen lands where a centered
+        // framebuffer would.
+        val (x, y) = scanAhead(pull.latency)
+        pull.x := x + ((-revision.displayOffsetX) & 0x3FF).U
+        pull.y := y
+        pull.screenWidth := screenWidth.U
+        pull.screenHeight := screenHeight.U
+        pull.columnMajor := revision.displayRotate.B
+        val vsync = dpiDriverIo.signals.vsync
+        pull.frameStart := vsync && !RegNext(vsync)
+        framebufferInBounds := true.B
+      }
+
       // Scale overlay
       val overlayScale = (screenWidth / overlayWidth).min(screenHeight / overlayHeight)
       val overlayOffsetX = (screenWidth - (overlayWidth * overlayScale)) / 2 + revision.displayOffsetX
@@ -801,22 +943,22 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
   //////////////////////////////////
   // Audio
   //////////////////////////////////
-  val reset50M = withClock(io.clockIn50Mhz) { XpmCdcSyncRst(reset) }
-  withClockAndReset (clock = io.clockIn50Mhz, reset = reset50M) {
-    // Synchronize audio data into this domain
-    val syncAudioData = XpmCdcHandshake.continuous(clock, coreAudioData)
-
-    // 16-bit, 2 channel audio output at 48 kHz
-    // MCLK = 48 KHz * 256 = 12.288 MHz
+  /**
+   * The DAC's serial input: 16-bit, 2 channel frames, MCLK = 256 * the
+   * sample rate. The DAC runs from MCLK alone (its PLL is unused), so its
+   * sample rate follows MCLK. MCLK toggles in the cycles `toggle` is high;
+   * `sample` (left channel in the upper half) is taken at the start of each
+   * frame, in the cycle the returned signal is high.
+   */
+  def dacOutput(toggle: Bool, sample: UInt): Bool = {
     val mclkFactor = 256
     val bitWidth = 16
     val channels = 2
     val regMClock = Reg(Bool())
-    val divider = Module(new FractionalDivider(inputHz = 50_000_000, targetHz = 12_288_000 * 2))
-    when (divider.io.pulse) {
+    when (toggle) {
       regMClock := !regMClock
     }
-    val mclkEdge = divider.io.pulse && !regMClock
+    val mclkEdge = toggle && !regMClock
 
     val regSample = RegInit(0.U((bitWidth * channels).W))
     val regWordClock = RegInit(false.B)
@@ -824,6 +966,7 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
 
     val bitClockCounter = Counter(mclkFactor / bitWidth / channels / 2)
     val sampleCounter = Counter(mclkFactor)
+    val frameStart = WireDefault(false.B)
 
     when (mclkEdge) {
       when (bitClockCounter.inc()) {
@@ -835,8 +978,9 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
         }
       }
       when (sampleCounter.inc()) {
-        regSample := syncAudioData.asUInt
+        regSample := sample
         regWordClock := true.B
+        frameStart := true.B
       }
     }
 
@@ -844,6 +988,36 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
     io.dac.wclk := regWordClock
     io.dac.bclk := regBitClock
     io.dac.data := regSample(regSample.getWidth - 1)
+    frameStart
+  }
+
+  val reset50M = withClock(io.clockIn50Mhz) { XpmCdcSyncRst(reset) }
+
+  coreAudio match {
+    case Some(audio: AudioV1) => {
+      // The core's own rate: MCLK = half its audio clock.
+      val audioReset = withClock(audio.clock) { XpmCdcSyncRst(reset) }
+      withClockAndReset (clock = audio.clock, reset = audioReset) {
+        // One sample per frame; the last one again when the core has none.
+        val regPlaying = RegInit(0.U.asTypeOf(new AudioV1.Sample))
+        val next = Mux(audio.sample.valid, audio.sample.bits, regPlaying)
+        audio.sample.ready := dacOutput(toggle = true.B, sample = next.asUInt)
+        when (audio.sample.fire) {
+          regPlaying := audio.sample.bits
+        }
+        coreAudioData := regPlaying
+      }
+    }
+    case _ => {
+      withClockAndReset (clock = io.clockIn50Mhz, reset = reset50M) {
+        // Synchronize audio data into this domain
+        val syncAudioData = XpmCdcHandshake.continuous(clock, coreAudioData)
+
+        // 48 kHz: MCLK = 48 KHz * 256 = 12.288 MHz
+        val divider = Module(new FractionalDivider(inputHz = 50_000_000, targetHz = 12_288_000 * 2))
+        dacOutput(toggle = divider.io.pulse, sample = syncAudioData.asUInt)
+      }
+    }
   }
 
   //////////////////////////////////
@@ -881,7 +1055,7 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
   overlayInterface.done := RegNext(overlayInterface.enable)
 
   // Framebuffer read via SPI.
-  for (i <- 0 until 2) {
+  for (i <- framebuffers.indices) {
     framebuffers(i).readwritePorts(0).enable := false.B
     framebuffers(i).readwritePorts(0).address := DontCare
     framebuffers(i).readwritePorts(0).isWrite := DontCare
@@ -890,7 +1064,7 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
   val framebufferInterfaceRead = framebufferInterface.enable && !framebufferInterface.write
   when (framebufferInterfaceRead) {
     val address = (framebufferInterface.address >> log2Ceil(framebufferSpiBits / 8)).asUInt
-    for (i <- 0 until 2) {
+    for (i <- framebuffers.indices) {
       when (regLastFrameComplete === i.U) {
         framebuffers(i).readwritePorts(0).enable := true.B
         framebuffers(i).readwritePorts(0).address := address
@@ -899,7 +1073,7 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
     }
   }
   framebufferInterface.dataRead := MuxLookup(regLastFrameComplete, 0.U)(
-    (0 until 2).map(i => i.U ->
+    framebuffers.indices.map(i => i.U ->
       RegNext(framebuffers(i).readwritePorts(0).readData)
     ))
   val regFramebufferSpiStage = RegInit(0.U(2.W))
@@ -947,7 +1121,7 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
     data.r := coreVideo.dataR
     data.g := coreVideo.dataG
     data.b := coreVideo.dataB
-    for (i <- 0 until 2) {
+    for (i <- framebuffers.indices) {
       when (coreVideo.dataEnable && i.U === framebufferWriteIndex && !dropFrame) {
         framebuffers(i).readwritePorts(0).enable := true.B
         framebuffers(i).readwritePorts(0).address := address

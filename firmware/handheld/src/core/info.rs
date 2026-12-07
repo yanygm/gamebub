@@ -10,7 +10,6 @@ use std::{
 use crate::{
     device::drivers::fpga,
     fwinfo::{FirmwareVersion, FIRMWARE_VERSION},
-    ui,
 };
 
 pub const DIR_CORES: &str = "/sdcard/cores/";
@@ -188,6 +187,7 @@ pub fn list_cores() -> Vec<CoreListEntry> {
     ];
 
     // Iterate over possible core directories.
+    #[cfg(not(feature = "no_beta_cores"))]
     if let Ok(entries) = std::fs::read_dir(DIR_CORES) {
         for entry in entries {
             let entry = match entry {
@@ -278,8 +278,7 @@ pub fn get_core(id: &str) -> Result<CoreInfo, String> {
 
     #[derive(Deserialize)]
     struct JsonCoreInfo {
-        #[serde(default)]
-        min_firmware: Option<FirmwareVersion>,
+        min_firmware: FirmwareVersion,
         metadata: JsonCoreMetadata,
         #[serde(deserialize_with = "deserialize_bounded_vec::<_, _, MAX_CORE_BITSTREAMS>")]
         bitstreams: Vec<JsonCoreBitstream>,
@@ -300,31 +299,30 @@ pub fn get_core(id: &str) -> Result<CoreInfo, String> {
     }
 
     if id.is_empty() || id == "." || id == ".." || id.contains('/') {
-        return Err(format!("Invalid core ID '{id}'"));
+        return Err(format!("无效的核心 ID「{id}」"));
     }
 
     let mut core_dir = PathBuf::from(DIR_CORES);
     core_dir.push(id);
 
     let json_core: JsonCoreInfo = try_read_json(&core_dir, "core.json")?
-        .ok_or_else(|| format!("Missing core.json in /cores/{id}"))?;
+        .ok_or_else(|| format!("/cores/{id} 中缺少 core.json"))?;
 
-    if let Some(min_firmware) = json_core.min_firmware {
-        if FIRMWARE_VERSION < min_firmware {
-            return Err(format!(
-                "Core requires firmware {min_firmware} or later\n(installed: {FIRMWARE_VERSION})",
-            ));
-        }
+    if FIRMWARE_VERSION < json_core.min_firmware {
+        return Err(format!(
+            "核心需要固件 {} 或更高版本\n（当前：{}）",
+            json_core.min_firmware, FIRMWARE_VERSION,
+        ));
     }
 
     if json_core.metadata.id.as_str() != id {
         return Err(format!(
-            "core.json: metadata.id '{}' does not match dir '{id}'",
+            "core.json：metadata.id「{}」与目录「{id}」不匹配",
             json_core.metadata.id
         ));
     }
     if json_core.metadata.name.trim().is_empty() || json_core.metadata.author.trim().is_empty() {
-        return Err("core.json: metadata name and author cannot be empty".into());
+        return Err("core.json：metadata 中的名称和作者不能为空".into());
     }
 
     // Find the right bitstream (TODO: use a visitor that extracts the right one).
@@ -334,15 +332,15 @@ pub fn get_core(id: &str) -> Result<CoreInfo, String> {
         .bitstreams
         .iter()
         .find_map(|b| (b.target.as_str() == target).then_some(b.filename))
-        .ok_or_else(|| format!("core.json: no bitstream for target '{target}'"))?;
+        .ok_or_else(|| format!("core.json：没有适用于目标「{target}」的比特流"))?;
     if !bitstream.ends_with(".bit") || !validate_subpath(bitstream.as_str()) {
         return Err(format!(
-            "core.json: invalid bitstream filename '{bitstream}'"
+            "core.json：比特流文件名「{bitstream}」无效"
         ));
     }
     let bitstream_path = core_dir.join(bitstream.as_str());
     if !bitstream_path.is_file() {
-        return Err(format!("core.json: bitstream '{bitstream}' not found"));
+        return Err(format!("core.json：未找到比特流「{bitstream}」"));
     }
 
     let settings = try_read_json::<JsonSettings>(&core_dir, "settings.json")?
@@ -354,12 +352,6 @@ pub fn get_core(id: &str) -> Result<CoreInfo, String> {
         .map(|f| f.files)
         .unwrap_or_default();
     validate_files(&files)?;
-
-    if json_core.min_firmware.is_none() {
-        ui::send(ui::Message::Notification(ui::Notification::new_long(
-            "Warning: core.json\nmissing min_firmware".into(),
-        )));
-    }
 
     Ok(CoreInfo {
         id: json_core.metadata.id,
@@ -387,14 +379,14 @@ fn validate_files(files: &[CoreFile]) -> Result<(), String> {
     for (i, f) in files.iter().enumerate() {
         let id = f.id;
         if files[..i].iter().any(|prev| prev.id == id) {
-            return Err(format!("files.json: duplicate file id {id}"));
+            return Err(format!("files.json：文件 ID {id} 重复"));
         }
 
         let sources =
             (f.filename.is_some() as u32) + (f.user_selected as u32) + (f.dependent_on_0 as u32);
         if sources != 1 {
             return Err(format!(
-                "files.json [id={id}]:\nmust set exactly one of filename, user_selected, or dependent_on_0"
+                "files.json [id={id}]：\nfilename、user_selected、dependent_on_0 必须且只能设置一项"
             ));
         }
 
@@ -402,18 +394,18 @@ fn validate_files(files: &[CoreFile]) -> Result<(), String> {
             .iter()
             .any(|ext| ext.is_empty() || ext.starts_with('.') || ext.contains('/'))
         {
-            return Err(format!("files.json [id={id}]:\ninvalid file extension"));
+            return Err(format!("files.json [id={id}]：\n文件扩展名无效"));
         }
         if f.user_selected && f.extensions.is_empty() {
             return Err(format!(
-                "files.json [id={id}]:\nuser_selected requires extensions"
+                "files.json [id={id}]：\nuser_selected 需要设置 extensions"
             ));
         }
 
         if let Some(filename) = f.filename.as_ref() {
             if !validate_subpath(filename.as_str()) {
                 return Err(format!(
-                    "files.json [id={id}]:\ninvalid filename '{filename}'"
+                    "files.json [id={id}]：\n文件名「{filename}」无效"
                 ));
             }
         }
@@ -424,7 +416,7 @@ fn validate_files(files: &[CoreFile]) -> Result<(), String> {
                 && file_0.is_some_and(|f0| f0.user_selected && (!f0.optional || f.optional));
             if !valid_f0 {
                 return Err(format!(
-                    "files.json [id={id}]:\ninvalid dependent_on_0 configuration"
+                    "files.json [id={id}]：\ndependent_on_0 配置无效"
                 ));
             }
         }
@@ -433,14 +425,14 @@ fn validate_files(files: &[CoreFile]) -> Result<(), String> {
             || f.max_transfer_speed > MAX_TRANSFER_SPEED_KBS
         {
             return Err(format!(
-                "files.json [id={id}]:\ninvalid max_transfer_speed {}",
+                "files.json [id={id}]：\nmax_transfer_speed {} 无效",
                 f.max_transfer_speed
             ));
         }
 
         if !f.on_demand && (f.address % 4 != 0 || f.address >= FRAMEWORK_ADDR_START) {
             return Err(format!(
-                "files.json [id={id}]: invalid address 0x{:08X}",
+                "files.json [id={id}]：地址 0x{:08X} 无效",
                 f.address
             ));
         }
@@ -452,17 +444,17 @@ fn validate_settings(settings: &[CoreSetting]) -> Result<(), String> {
     for (i, s) in settings.iter().enumerate() {
         let id = s.id;
         if settings[..i].iter().any(|prev| prev.id == id) {
-            return Err(format!("settings.json: duplicate setting id {id}"));
+            return Err(format!("settings.json：设置 ID {id} 重复"));
         }
         if s.address % 4 != 0 || s.address >= FRAMEWORK_ADDR_START {
             return Err(format!(
-                "settings.json [id={id}]:\ninvalid address 0x{:08X}",
+                "settings.json [id={id}]：\n地址 0x{:08X} 无效",
                 s.address
             ));
         }
         if !s.is_valid_value(s.default) {
             return Err(format!(
-                "settings.json [id={id}]:\ninvalid default value 0x{:X}",
+                "settings.json [id={id}]：\n默认值 0x{:X} 无效",
                 s.default
             ));
         }
@@ -477,12 +469,12 @@ fn try_read_json<T: serde::de::DeserializeOwned>(
     let file = match File::open(core_dir.join(filename)) {
         Ok(file) => file,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(format!("Failed to open {filename}: {e}")),
+        Err(e) => return Err(format!("打开 {filename} 失败：{e}")),
     };
     let reader = BufReader::with_capacity(256, file);
     serde_json::from_reader(reader)
         .map(Some)
-        .map_err(|e| format!("Invalid {filename}: {e}"))
+        .map_err(|e| format!("{filename} 无效：{e}"))
 }
 
 fn get_device_target() -> &'static str {
@@ -510,7 +502,7 @@ where
         type Value = Vec<T>;
 
         fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-            write!(f, "a list with at most {MAX} items")
+            write!(f, "最多包含 {MAX} 项的列表")
         }
 
         fn visit_seq<A: serde::de::SeqAccess<'de>>(
@@ -520,7 +512,7 @@ where
             while let Some(elem) = seq.next_element()? {
                 if self.0.len() == MAX {
                     return Err(serde::de::Error::custom(format_args!(
-                        "too many items (max {MAX})"
+                        "项目过多（最多 {MAX} 项）"
                     )));
                 }
                 self.0.push(elem);
@@ -548,7 +540,7 @@ where
         IntOrStr::Str(str) => str
             .strip_prefix("0x")
             .and_then(|s| u32::from_str_radix(s, 16).ok())
-            .ok_or_else(|| serde::de::Error::custom("expected int or hex string")),
+            .ok_or_else(|| serde::de::Error::custom("应为整数或十六进制字符串")),
     }
 }
 

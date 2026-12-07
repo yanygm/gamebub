@@ -54,9 +54,9 @@ const SETTING_GAME_BOY_PLAYER: u16 = 2;
 
 #[derive(Debug, Error)]
 pub enum GbaError {
-    #[error("I/O error")]
+    #[error("I/O 错误")]
     IoError(#[from] std::io::Error),
-    #[error("FPGA error")]
+    #[error("FPGA 错误")]
     FpgaError(#[from] crate::device::drivers::fpga::Error),
 }
 
@@ -235,8 +235,8 @@ impl Gba {
             files: [
                 CoreFile {
                     id: FILE_CONFIG_OVERRIDE,
-                    label: "Config Override".try_into().unwrap(),
-                    extensions: ["json".try_into().unwrap()].into_iter().collect(),
+                    label: "配置覆盖".try_into().unwrap(),
+                    extensions: [".json".try_into().unwrap()].into_iter().collect(),
                     filename: None,
 
                     optional: true,
@@ -274,7 +274,7 @@ impl Gba {
                 },
                 CoreFile {
                     id: FILE_SAVE,
-                    label: "Save".try_into().unwrap(),
+                    label: "存档".try_into().unwrap(),
                     extensions: ["sav".try_into().unwrap()].into_iter().collect(),
                     filename: None,
 
@@ -316,12 +316,12 @@ impl Gba {
             settings: [
                 CoreSetting {
                     id: SETTING_COLOR_CORRECTIONS,
-                    label: "Color Corrections".into(),
+                    label: "色彩校正".into(),
                     address: 0xFFFF_FFFF,
                     mask: 0,
                     default: 1,
                     inner: CoreSettingType::List {
-                        items: ["None", "GBA", "GBA SP", "NDS", "NDS Lite", "NSO GBA"]
+                        items: ["无", "GBA", "GBA SP", "NDS", "NDS Lite", "NSO GBA"]
                             .iter()
                             .enumerate()
                             .map(|(i, &x)| CoreSettingListItem {
@@ -333,7 +333,7 @@ impl Gba {
                 },
                 CoreSetting {
                     id: SETTING_GAME_BOY_PLAYER,
-                    label: "Enable Game Boy Player".into(),
+                    label: "启用 Game Boy Player".into(),
                     address: 0xFFFF_FFFF,
                     mask: 0,
                     default: 1,
@@ -542,7 +542,7 @@ impl CoreHandler for Gba {
             && !Path::new("/sdcard/system/gba.bios.bin").is_file()
         {
             ui::send(ui::Message::Notification(ui::Notification::new_long(
-                "No GBA BIOS provided:\nsome games may have bugs\n(see User Guide)".into(),
+                "未提供 GBA BIOS：\n部分游戏可能出现问题\n（请参阅用户指南）".into(),
             )));
         }
 
