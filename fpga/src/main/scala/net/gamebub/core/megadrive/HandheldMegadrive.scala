@@ -175,12 +175,17 @@ class HandheldMegadrive extends Module with Core {
   // Layout (register 0): bit0 regionAuto, bit1 PAL, bit2 JAP, bit3 BLEND,
   // bit4 MD_MODE (6btn), bit5 CART_MODE (0=MD,1=SMS), bit6 BORDER, bit7 CRAMDOT,
   // bit9 LCD_1X (LCD scanout only; 0 = full integer scale).
-  // bit10 BUTTON_LAYOUT (0 = original A=a/B=b, 1 = horizontal A=a/B=x/C=b).
-  // bit11 CENTER_NARROW (center 256-wide games in the 320-wide framebuffer).
+  // bits11:10 BUTTON_LAYOUT selector:
+  //   00 = A=Y, B=X, C=B  (horizontal, Sega-style; default)
+  //   01 = A=X, B=Y, C=B  (horizontal, mirrored)
+  //   10 = A=A, B=B, C=X  (original vertical/diagonal mapping)
+  //   11 = A=A, B=X, C=B  (previous "horizontal" option)
+  // bit12 CENTER_NARROW is active-low so a stale settings file with 0 still
+  //       centers 256-wide games in the 320-wide framebuffer.
   val configReg = RegInit(0.U(32.W))
   io.lcdZoom.oneX := configReg(9)
-  val horizontalButtons = configReg(10)
-  val centerNarrow = configReg(11)
+  val buttonLayout = configReg(11, 10)
+  val centerNarrow = !configReg(12)
   val regionAuto = configReg(0)
   val palManual  = configReg(1)
   val japManual  = configReg(2)
@@ -355,7 +360,21 @@ class HandheldMegadrive extends Module with Core {
   //  while a fetch is outstanding so its internal DTACK cannot beat SDRAM.
   // ========================================================================
   val cartridge = withClockAndReset(mclk2, resetMd) { Module(new MdCartridgeBridge(lineWords = 4)) }
-  cartridge.io.enabled      := !hostResetMd && core.io.BOARD_READY
+  // Safety net: if the bridge ever sticks in romWait/ramAccess it would hold
+  // coreRun low forever, freezing the picture and leaving the DAC repeating
+  // one sample (continuous noise). After ~2.4 ms of uninterrupted stall in
+  // the ungated MCLK2 domain, flush the bridge for one cycle so the core
+  // clock resumes and the access can be retried.
+  val stallWatchdog = withClockAndReset(mclk2, resetMd) {
+    val count = RegInit(0.U(18.W))
+    when (focusMd && !hostResetMd && core.io.BOARD_READY && cartridge.io.stall) {
+      count := Mux(count.andR, count, count + 1.U)
+    } .elsewhen (count =/= 0.U) {
+      count := count - 1.U
+    }
+    count.andR
+  }
+  cartridge.io.enabled      := !hostResetMd && core.io.BOARD_READY && !stallWatchdog
   cartridge.io.masterSystem := cartMode
   cartridge.io.romSize      := romSizeMd
   cartridge.io.romMask      := romMaskMd
@@ -369,7 +388,8 @@ class HandheldMegadrive extends Module with Core {
   core.io.CART_DATA         := cartridge.io.dataRead
   core.io.CART_DATA_EN      := cartridge.io.dataEnable
   core.io.CART_DTACK        := cartridge.io.dtack
-  coreRun := hostResetMd || !core.io.BOARD_READY || (focusMd && !cartridge.io.stall)
+  coreRun := hostResetMd || !core.io.BOARD_READY || stallWatchdog ||
+    (focusMd && !cartridge.io.stall)
   val romLineCdc = withClockAndReset(mclk2, resetMd) { Module(new MdMemoryCdc(25, 128)) }
   romLineCdc.io.slowClock := clock
   romLineCdc.io.slowReset := reset
@@ -435,11 +455,11 @@ class HandheldMegadrive extends Module with Core {
   val gamePixel = videoPixelValid && !videoHblank && !videoVblank
 
   // --- Narrow-game centering --------------------------------------------
-  // The framework advances the framebuffer X pointer only on dataEnable, so
-  // simply suppressing pixels would leave a narrow game left-aligned. Measure
-  // the active pixel count of each line and emit black pixels for the left
-  // pad on the next line; X then starts at the right offset when game pixels
-  // arrive. The right side is left untouched (it stays black).
+  // The framework advances the framebuffer X pointer only on dataEnable and
+  // resets X at the start of hblank. Emit the left pad during the LAST slots
+  // of hblank (where the core is already blanking), so real game pixels are
+  // never overwritten or dropped. Previously the pad was emitted during the
+  // active line, competing with game pixels and leaving an asymmetric image.
   val lineActiveCount = RegInit(0.U(10.W))
   val lastLineActive = RegInit(320.U(10.W))
   val enteringHblank = videoHblank && !RegNext(videoHblank, true.B)
@@ -450,14 +470,26 @@ class HandheldMegadrive extends Module with Core {
   } .elsewhen (gamePixel) {
     when (lineActiveCount < 1023.U) { lineActiveCount := lineActiveCount + 1.U }
   }
+  val hblankCount = RegInit(0.U(10.W))
+  val lastHblankCount = RegInit(0.U(10.W))
+  when (enteringHblank) {
+    hblankCount := 0.U
+  } .elsewhen (leavingHblank) {
+    lastHblankCount := hblankCount
+  } .elsewhen (videoHblank && videoPixelValid && hblankCount < 1023.U) {
+    hblankCount := hblankCount + 1.U
+  }
   val outX = RegInit(0.U(10.W))
-  when (leavingHblank || videoVblank) {
+  when (enteringHblank || videoVblank) {
     outX := 0.U
   } .elsewhen (videoPixelValid) {
     when (outX < 1023.U) { outX := outX + 1.U }
   }
   val narrowPad = Mux(lastLineActive >= 320.U, 0.U, (320.U - lastLineActive) >> 1)
-  val padSlot = centerNarrow && !videoHblank && !videoVblank && outX < narrowPad
+  val padInHblank = lastHblankCount > narrowPad &&
+    hblankCount >= (lastHblankCount - narrowPad)
+  val padSlot = centerNarrow && videoHblank && !videoVblank &&
+    videoPixelValid && padInHblank
 
   // Compare only pixels in the same frame so a changing solid backdrop
   // across frames doesn't look like working tile rendering.
@@ -501,26 +533,34 @@ class HandheldMegadrive extends Module with Core {
   videoTrace := Cat(rawMixed, videoMixed, 0.U(11.W), lastActivePixels)
 
   io.video.dataEnable := videoPixelValid && (padSlot || gamePixel)
-  io.video.data.r := Mux(padSlot && !gamePixel, 0.U(5.W), videoPixel(14, 10))
-  io.video.data.g := Mux(padSlot && !gamePixel, 0.U(5.W), videoPixel(9, 5))
-  io.video.data.b := Mux(padSlot && !gamePixel, 0.U(5.W), videoPixel(4, 0))
+  io.video.data.r := Mux(padSlot, 0.U(5.W), videoPixel(14, 10))
+  io.video.data.g := Mux(padSlot, 0.U(5.W), videoPixel(9, 5))
+  io.video.data.b := Mux(padSlot, 0.U(5.W), videoPixel(4, 0))
   io.video.hblank := videoHblank
   io.video.vblank := videoVblank
 
-  // FM and PSG have already passed through the HAL conditioner.
-  io.audio.left := RegNext(core.io.AUDIO_L).asSInt
-  io.audio.right := RegNext(core.io.AUDIO_R).asSInt
+  // FM and PSG have already passed through the HAL conditioner. Mute while
+  // the core is held in reset/not ready; otherwise the DAC holds its last
+  // sample and produces a continuous tone or hiss after a stall.
+  val audioReady = RegNext(core.io.BOARD_READY && !hostReset, false.B)
+  io.audio.left := Mux(audioReady, RegNext(core.io.AUDIO_L).asSInt, 0.S(16.W))
+  io.audio.right := Mux(audioReady, RegNext(core.io.AUDIO_R).asSInt, 0.S(16.W))
 
   val buttonFilter = Module(new ButtonFilter(new InputBasicV0.Buttons))
   buttonFilter.io.enable := true.B
   buttonFilter.io.input := io.input.buttons
   val b = buttonFilter.io.output
   // MD pad bits: [11:9]=Z,Y,X, [8]=Mode, [7]=Start, [6:4]=C,B,A.
-  // The horizontal layout puts A/B/C on three adjacent face buttons instead
-  // of the vertical a/b pair used by the original mapping.
-  val mdA = b.a
-  val mdB = Mux(horizontalButtons, b.x, b.b)
-  val mdC = Mux(horizontalButtons, b.b, b.x)
+  // The default layout maps MD A/B to the two horizontally adjacent face
+  // buttons (host Y/X) instead of the vertical A/B pair. Both horizontal
+  // orientations are selectable at runtime because the device's ABXY labels
+  // can be interpreted either way.
+  val mdA = MuxLookup(buttonLayout, b.y)(Seq(
+    0.U -> b.y, 1.U -> b.x, 2.U -> b.a, 3.U -> b.a))
+  val mdB = MuxLookup(buttonLayout, b.x)(Seq(
+    0.U -> b.x, 1.U -> b.y, 2.U -> b.b, 3.U -> b.x))
+  val mdC = MuxLookup(buttonLayout, b.b)(Seq(
+    0.U -> b.b, 1.U -> b.b, 2.U -> b.x, 3.U -> b.b))
   core.io.PAD1 := RegNext(Cat(b.r, b.l, b.y, b.select, b.start, mdC, mdB, mdA,
     b.up, b.down, b.left, b.right))
   core.io.PAD2 := 0.U

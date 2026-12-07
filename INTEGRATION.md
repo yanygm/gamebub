@@ -58,6 +58,14 @@ MD 核心原基于更早的框架（`InputV0`/`LcdZoomV0` 接口），已适配�
    会按 `core_<name>.xdc` 自动加载）、`fpga/scripts/check_megadrive.sh`、
    `fpga/sim/megadrive/md_boot_tb.sv` 和 4 个 `Md*Spec.scala` 单元测试。
    `check_megadrive.sh` 已移除对旧框架 `LcdIntegerScaleSpec` 的引用。
+7. 实机反馈修复（需重新生成 bitstream 与核心包后生效）：
+   - 按键：`Button Layout` 改为 2 bit 选择器，默认把 MD 的 A/B 映射到左右相邻的
+     两个面键；同时保留镜像、旧式与原始映射，便于按设备丝印选择。
+   - 显示：256 宽游戏的左黑边改为在行消隐尾部输出，不再占用有效游戏像素，
+     避免左小右大；`Disable 256 centering` 改为低有效，旧配置文件中的 0 也会
+     默认开启居中。
+   - 音频：核心未就绪/复位时静音，避免 DAC 保持最后一个采样产生持续噪音；
+     卡带桥连续 stall 约 2.4 ms 后自动刷新，防止画面卡死。
 
 验证：`./mill -i root.compile` 通过（198 个 Scala 源文件）；
 `HandheldTop ... net.gamebub.core.megadrive.HandheldMegadrive 4` elaborate 成功（生成 39 个 SV 文件）；

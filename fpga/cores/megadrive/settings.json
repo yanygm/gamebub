@@ -90,22 +90,24 @@
       "id": 10,
       "label": "Button Layout",
       "address": "0x0",
-      "mask": "0xFFFFFBFF",
-      "default": "0x400",
+      "mask": "0xFFFFF3FF",
+      "default": "0x0",
       "type": "list",
       "items": [
-        { "label": "Horizontal (A=a, B=x)", "value": "0x400" },
-        { "label": "Original (A=a, B=b)", "value": "0x0" }
+        { "label": "A=Y, B=X (horizontal)", "value": "0x0" },
+        { "label": "A=X, B=Y (horizontal)", "value": "0x400" },
+        { "label": "Original (A=A, B=B)", "value": "0x800" },
+        { "label": "Old horizontal (A=A, B=X)", "value": "0xC00" }
       ]
     },
     {
       "id": 11,
-      "label": "Center 256",
+      "label": "Disable 256 centering",
       "address": "0x0",
-      "mask": "0xFFFFF7FF",
-      "default": "0x800",
+      "mask": "0xFFFFEFFF",
+      "default": "0x0",
       "type": "checkbox",
-      "value": "0x800"
+      "value": "0x1000"
     }
   ]
 }
