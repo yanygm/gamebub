@@ -29,7 +29,7 @@ import xilinx.{BUFG, BUFGCE, MMCM, XpmCdcSyncRst}
 // timing, the video-frame capture, the clock constraints and the SDRAM read-
 // capture phase require iteration on real hardware (see the porting notes).
 object HandheldMegadrive {
-  val RomMaxBytes     = 0xA00000      // 10 MB addressable cartridge space
+  val RomMaxBytes     = 0x1000000     // 16 MB addressable cartridge space
   val SaveRamMaxBytes = 0x10000       // 64 KB backup RAM window
 
   // Clock tree: 50 MHz in -> 1181.25 MHz VCO (x23.625). Outputs:

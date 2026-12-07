@@ -139,14 +139,25 @@ impl CoreManager {
             let mut transferred = 0;
             let mut on_chunk_read = |chunk: &[u8]| {
                 let transfer_start = Instant::now();
-                let max_clock = Some(Hertz(info.max_transfer_speed * 1000 * 2));
-                let command = SpiCommand::new(info.transfer_word_size);
-                Device::lock()
-                    .fpga
-                    .spi_write(max_clock, command, info.address + transferred, chunk)
-                    .unwrap();
-                transferred += chunk.len() as u32;
-                overall_transferred += chunk.len() as u64;
+
+                // Let the core handler convert the chunk (e.g. SMD -> BIN).
+                // The converted data may have a different length.
+                let converted = self
+                    .core_handler
+                    .get_mut()
+                    .and_then(|handler| handler.transform_file_chunk(info.id, chunk));
+                let data: &[u8] = converted.as_deref().unwrap_or(chunk);
+
+                if !data.is_empty() {
+                    let max_clock = Some(Hertz(info.max_transfer_speed * 1000 * 2));
+                    let command = SpiCommand::new(info.transfer_word_size);
+                    Device::lock()
+                        .fpga
+                        .spi_write(max_clock, command, info.address + transferred, data)
+                        .unwrap();
+                }
+                transferred += data.len() as u32;
+                overall_transferred += data.len() as u64;
                 transfer_duration += transfer_start.elapsed();
 
                 let handler_start = Instant::now();

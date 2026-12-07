@@ -66,6 +66,17 @@ MD 核心原基于更早的框架（`InputV0`/`LcdZoomV0` 接口），已适配�
      默认开启居中。
    - 音频：核心未就绪/复位时静音，避免 DAC 保持最后一个采样产生持续噪音；
      卡带桥连续 stall 约 2.4 ms 后自动刷新，防止画面卡死。
+8. ROM 兼容性（依据 `/Volumes/Data/EMU/2.0.0-r1测试版/roms/md` 的 350 个游戏实测文件）：
+   - **SMD 自动转换**：目录内 31 个 `.smd` 是 Super Magic Drive 交错格式
+     （512 字节头 + 16 KiB 块，块内前半为低字节、后半为高字节），原样加载会导致
+     CPU 取到错误指令、完全无法运行。新增 `firmware/handheld/src/bitstream/megadrive/mod.rs`
+     核心处理器：检测 SMD 头 magic `0xBBAA`（偏移 8），在 `transform_file_chunk`
+     流式去交错为线性 ROM 后再送 FPGA；核心与 SD 卡上的原始文件都不改动。
+     已用 Python 逐字节比对 4 种分块大小确认转换结果与 `smd2bin` 一致。
+   - **大 ROM 上限**：`★阿斯特堡的恶魔` 为 14.6 MB 合法 MD 游戏，原 10 MB 上限
+     会被固件拒绝。ROM `max_size` 与核心 `RomMaxBytes` 提升到 16 MB
+     （平台 SDRAM 为 MT48LC16M16，SNES 核心也已支持 16 MB）。
+   - 其余 314 个标准 `.md/.gen` dump 头均位于 0x100，无需转换。
 
 验证：`./mill -i root.compile` 通过（198 个 Scala 源文件）；
 `HandheldTop ... net.gamebub.core.megadrive.HandheldMegadrive 4` elaborate 成功（生成 39 个 SV 文件）；

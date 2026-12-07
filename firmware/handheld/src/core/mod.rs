@@ -113,6 +113,9 @@ impl CoreManager {
         self.core_handler = match core.id.as_str() {
             "Game-Bub.GB" => CoreHandlerImpl::Gameboy(crate::bitstream::gameboy::Gameboy::new()),
             "Game-Bub.GBA" => CoreHandlerImpl::Gba(crate::bitstream::gba::Gba::new()),
+            "yanygm.MegaDrive" => {
+                CoreHandlerImpl::Megadrive(crate::bitstream::megadrive::Megadrive::new())
+            }
             _ => CoreHandlerImpl::None,
         };
 
@@ -120,7 +123,20 @@ impl CoreManager {
         self.run_cartridge = run_cartridge;
         self.core_settings = Some(Self::load_settings(core));
         if let Some(core_handler) = self.core_handler.get_mut() {
-            self.core_settings.as_mut().unwrap().settings = core_handler.load_settings();
+            let extra = core_handler.load_settings();
+            if !extra.is_empty() {
+                // Built-in cores inject their own settings on top of the
+                // persisted/core.json values. Cores without extra settings
+                // (e.g. Mega Drive) must keep their JSON-defined settings.
+                let settings = &mut self.core_settings.as_mut().unwrap().settings;
+                for (id, value) in extra {
+                    if let Some(entry) = settings.iter_mut().find(|x| x.0 == id) {
+                        entry.1 = value;
+                    } else {
+                        settings.push((id, value));
+                    }
+                }
+            }
         }
 
         self.selected_files = vec![None; core.files.len()];

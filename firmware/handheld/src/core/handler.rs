@@ -19,6 +19,15 @@ pub trait CoreHandler {
     /// Called for each chunk of a file loaded
     fn on_during_file_load(&mut self, _id: u16, _data: &[u8]) {}
 
+    /// Optionally transform file data before it is written to the FPGA.
+    /// Return `Some(converted)` to replace `data` (the returned slice may be a
+    /// different length), or `None` to write `data` unchanged. Implementations
+    /// that buffer across chunks (e.g. format converters) must flush any
+    /// remaining bytes in `on_after_file_load`.
+    fn transform_file_chunk(&mut self, _id: u16, _data: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
+
     /// Called after a file is loaded, for any additional stuff.
     fn on_after_file_load(&mut self, _id: u16) {}
 
@@ -49,6 +58,7 @@ pub(super) enum CoreHandlerImpl {
     None,
     Gameboy(crate::bitstream::gameboy::Gameboy),
     Gba(crate::bitstream::gba::Gba),
+    Megadrive(crate::bitstream::megadrive::Megadrive),
 }
 
 impl CoreHandlerImpl {
@@ -57,6 +67,7 @@ impl CoreHandlerImpl {
             CoreHandlerImpl::None => None,
             CoreHandlerImpl::Gameboy(gameboy) => Some(gameboy),
             CoreHandlerImpl::Gba(gba) => Some(gba),
+            CoreHandlerImpl::Megadrive(megadrive) => Some(megadrive),
         }
     }
 }
