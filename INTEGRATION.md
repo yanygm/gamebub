@@ -4,9 +4,9 @@
 
 | 部分 | 来源 | 内容 |
 |---|---|---|
-| 固件 | `/Volumes/Data/handheld`（`yanygm/handheld` main） | 中文 UI（Fusion Pixel CJK 字体）、UI 文案中文化、v1.1.0-beta5 版本号、CJK 构建脚本 |
+| 固件 | `https://github.com/yanygm/gamebub/tree/v1.1-beta` 的 `firmware/handheld/`（原 `yanygm/handheld` 已删除并合并） | 中文 UI（Fusion Pixel CJK 字体）、UI 文案中文化、v1.1.0-beta5 版本号、CJK 构建脚本 |
 | FPGA 基础 + NES 核心 | `neutralinsomniac/gamebub` @ aee01835（tag 0.2.3）+ 本地增强 | 外部核心机制（SNES/PSX/NES）、NES 点对点缩放（1x–4x）、10 种中文卡带 mapper |
-| MegaDrive 核心 | `/Volumes/Data/gamebub-md`（`yanygm-MegaDrive` 移植） | MiSTer Nuked-MD 移植到 Game Bub 新框架 |
+| MegaDrive 核心 | `https://github.com/yanygm/gamebub/tree/v1.1-beta` 的 `fpga/`（原 `yanygm/MegaDrive` 已删除并合并） | MiSTer Nuked-MD 移植到 Game Bub 新框架 |
 
 固件中文部分的完整清单见 `firmware/handheld/LOCAL_CHANGES.md` 与 `UI_TEXT_ZH_CN.md`。
 NES 增强的完整清单见 `fpga/LOCAL_CHANGES.md`（如有）与下文。
@@ -53,6 +53,11 @@ MD 核心原基于更早的框架（`InputV0`/`LcdZoomV0` 接口），已适配�
 5. `fpga/scripts/build_core.py`：加入 MD 的 `CORE_FILES` 条目（MiSTer RTL 依赖闭包）、
    `is_megadrive` 时序签收 hook 与 bitstream build tag；复制 `fpga/scripts/vivado_make.py`
    （无 GNU make 的 Windows 工具链回退路径）。
+6. 补齐原独立 MD 项目中主项目尚缺的验证/时序文件：
+   `fpga/verilog/handheld/core_megadrive.xdc`（SDRAM/SRAM 引脚时序约束，`build_core.py`
+   会按 `core_<name>.xdc` 自动加载）、`fpga/scripts/check_megadrive.sh`、
+   `fpga/sim/megadrive/md_boot_tb.sv` 和 4 个 `Md*Spec.scala` 单元测试。
+   `check_megadrive.sh` 已移除对旧框架 `LcdIntegerScaleSpec` 的引用。
 
 验证：`./mill -i root.compile` 通过（198 个 Scala 源文件）；
 `HandheldTop ... net.gamebub.core.megadrive.HandheldMegadrive 4` elaborate 成功（生成 39 个 SV 文件）；

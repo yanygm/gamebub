@@ -29,6 +29,8 @@ EXTENSION_FILE_TYPES: dict[str, dict] = {
     ".mem": {"file_type": "mem"},
     ".dat": {"file_type": "mem"},
     ".hex": {"file_type": "mem"},
+    # Nuked-MD 68k microcode/nanocode, loaded by 68k.v via $readmemb.
+    ".txt": {"file_type": "mem"},
 }
 
 @dataclass
@@ -83,6 +85,8 @@ FILE_TYPES = {
     ".sv": "systemVerilogSource",
     ".vhd": "vhdlSource",
     ".vhdl": "vhdlSource",
+    # Nuked-MD 68k microcode/nanocode ($readmemb in 68k.v).
+    ".txt": "mem",
 }
 
 # Extra HDL sources needed by specific core classes, in addition to the

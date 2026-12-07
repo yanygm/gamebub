@@ -103,11 +103,18 @@ class HandheldMegadrive extends Module with Core {
   io.clocks.clockOutDisplay := mmcm.io.clockOuts(2)
   io.clocks.clockOutSpi     := mmcm.io.clockOuts(3)
 
+  val resetMd = withClock(mclk2) { XpmCdcSyncRst(reset) }
+
   // Only md_board uses gated MCLK2. The cartridge bridge uses ungated MCLK2.
   // The host and the video/audio conditioners stay at 53 MHz.
-  val coreRun   = Wire(Bool())
+  //
+  // CE is driven by a register in the UNGATED MCLK2 domain. Driving BUFGCE/CE0
+  // directly from the VDP FSM + cartridge stall logic used to create a 10-level
+  // combinational path into a fixed clock macro (6 ns of route alone); the
+  // register also removes the self-referential "BOARD_READY gates its own
+  // clock" loop and lets the placer put the driver next to the FSM.
+  val coreRun   = withClockAndReset(mclk2, resetMd) { RegInit(true.B) }
   val coreClock = BUFGCE(mclk2, coreRun)
-  val resetMd = withClock(mclk2) { XpmCdcSyncRst(reset) }
 
   // ----- core instance + reset -------------------------------------------
   val core = Module(new MegadriveCore)
@@ -128,6 +135,21 @@ class HandheldMegadrive extends Module with Core {
   val headerJp = RegInit(false.B)
   val hostReset = reset.asBool || regCoreReset || regCoreResetOnce || romLoading || regionPending
   val hostResetMd = withClockAndReset(mclk2, resetMd) { RegNext(hostReset, true.B) }
+
+  // Host-domain controls are synchronized into the ungated MCLK2 domain before
+  // they reach the cartridge bridge. romMask/romSize used to cross 53 -> 107 MHz
+  // combinationally and then fan out through address decode all the way to VD;
+  // two flops break that path (and the value is stable while the core is held
+  // in reset by regionPending/romLoading).
+  val focusMd = withClockAndReset(mclk2, resetMd) {
+    RegNext(RegNext(regCoreFocus, false.B), false.B)
+  }
+  val romSizeMd = withClockAndReset(mclk2, resetMd) {
+    RegNext(RegNext(romSize, 0.U(25.W)), 0.U(25.W))
+  }
+  val romMaskMd = withClockAndReset(mclk2, resetMd) {
+    RegNext(RegNext(romMask, 0.U(24.W)), 0.U(24.W))
+  }
 
   // The reset-release counter runs on the UNGATED mclk2, not the gated
   // coreClock. Otherwise there is a deadlock: after CoreRun clears
@@ -335,8 +357,8 @@ class HandheldMegadrive extends Module with Core {
   val cartridge = withClockAndReset(mclk2, resetMd) { Module(new MdCartridgeBridge(lineWords = 4)) }
   cartridge.io.enabled      := !hostResetMd && core.io.BOARD_READY
   cartridge.io.masterSystem := cartMode
-  cartridge.io.romSize      := romSize
-  cartridge.io.romMask      := romMask
+  cartridge.io.romSize      := romSizeMd
+  cartridge.io.romMask      := romMaskMd
   cartridge.io.cs           := core.io.CART_CS
   cartridge.io.oe           := core.io.CART_OE
   cartridge.io.lwr          := core.io.CART_LWR
@@ -347,7 +369,7 @@ class HandheldMegadrive extends Module with Core {
   core.io.CART_DATA         := cartridge.io.dataRead
   core.io.CART_DATA_EN      := cartridge.io.dataEnable
   core.io.CART_DTACK        := cartridge.io.dtack
-  coreRun := hostResetMd || !core.io.BOARD_READY || (regCoreFocus && !cartridge.io.stall)
+  coreRun := hostResetMd || !core.io.BOARD_READY || (focusMd && !cartridge.io.stall)
   val romLineCdc = withClockAndReset(mclk2, resetMd) { Module(new MdMemoryCdc(25, 128)) }
   romLineCdc.io.slowClock := clock
   romLineCdc.io.slowReset := reset

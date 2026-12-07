@@ -44,9 +44,16 @@ class MdCartridgeBridge(lineWords: Int = 1) extends Module {
   val dataWrite = Reg(UInt(16.W))
   val readData = Reg(UInt(16.W))
   val responseValid = RegInit(false.B)
+  // Keep a local copy of the host configuration beside the address-decode FSM.
+  // These values feed the combinational path to CART_DATA/VD; registering them
+  // here removes the long route from the top-level CDC flops at 107 MHz.
+  val romSizeReg = RegInit(0.U(25.W))
+  val romMaskReg = RegInit(0.U(24.W))
+  romSizeReg := io.romSize
+  romMaskReg := io.romMask
 
   val byteAddress = Cat(io.address, 0.U(1.W))
-  val extended = !io.masterSystem && byteAddress >= 0x400000.U && byteAddress < io.romSize
+  val extended = !io.masterSystem && byteAddress >= 0x400000.U && byteAddress < romSizeReg
   val cartridgeRead = io.oe && (io.cs || extended)
   val cartridgeWrite = io.cs && (io.lwr || io.uwr)
   val active = io.enabled && (cartridgeRead || cartridgeWrite)
@@ -60,7 +67,7 @@ class MdCartridgeBridge(lineWords: Int = 1) extends Module {
     backupSelected := io.dataWrite(0)
   }
   val inBackup = !io.masterSystem && byteAddress(23, 21) === 1.U &&
-    (backupSelected || (byteAddress >= io.romSize && !byteAddress(20, 19).andR))
+    (backupSelected || (byteAddress >= romSizeReg && !byteAddress(20, 19).andR))
 
   // Keep the most recent aligned lines beside the cartridge bus. The
   // combinational hit path avoids stretching even a single clock on hits.
@@ -70,7 +77,7 @@ class MdCartridgeBridge(lineWords: Int = 1) extends Module {
   val replace = RegInit(0.U(2.W))
   // Match the upstream cartridge address mask: unused ROM address lines
   // mirror the dump instead of fetching uninitialized SDRAM.
-  val romWordAddress = io.address & io.romMask(23, 1)
+  val romWordAddress = io.address & romMaskReg(23, 1)
   val lineTag = romWordAddress(22, lineBits - 1)
   val responseTag = mappedAddress(22, lineBits - 1)
   // The CPU and VDP can alternate aliases during DMA; don't force them

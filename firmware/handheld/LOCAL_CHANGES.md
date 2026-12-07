@@ -9,10 +9,10 @@
 | --- | --- |
 | 上游仓库 | https://github.com/elipsitz/gamebub |
 | 上游分支 / 提交 | `v1.1-beta` @ `5fea4639fc638c003d11af91559166e17140d01e`（2026-11-24，`firmware: Increase FatFs fast-seek cluster map size`） |
-| 本地仓库 | https://github.com/yanygm/handheld |
-| 本地 `main` | `3197d4d` `Update firmware to v1.1.0-beta5 with Fusion Pixel CJK support` |
-| 升级前备份分支 | `backup/pre-v1.1-beta5` @ `be2e43a` |
-| 目录映射 | 本地仓库根目录 = 上游 `firmware/handheld/`；本地 `.github/workflows/` = 上游仓库根目录 `.github/workflows/` |
+| 本地仓库（已统一） | https://github.com/yanygm/gamebub/tree/v1.1-beta |
+| 本地分支 | `v1.1-beta`（原 `yanygm/handheld` 的 `main` 与 `yanygm/MegaDrive` 均已删除，内容并入此分支；原提交 `3197d4d` 仅作历史记录） |
+| 升级前备份分支 | `backup/pre-v1.1-beta5` @ `be2e43a`（历史记录，原仓库已删除） |
+| 目录映射 | 统一仓库根目录 = 上游 `gamebub` 根目录；固件在 `firmware/handheld/`，FPGA 在 `fpga/`，workflows 在 `.github/workflows/` |
 | 版本命名 | `1.1.0-beta5` 为本地指定名称；上游无 beta5 标签或 release |
 
 ## 2. 已提交的本地改动（相对上游，12 个文件）
@@ -119,7 +119,7 @@
 cd <upstream>/firmware/handheld && git apply --check /path/to/patches/00-local-cjk-infra-vs-v1.1-beta.patch
 
 # 01 号补丁：对本地当前 HEAD 校验（已通过）
-cd /Volumes/Data/handheld && git apply --check patches/01-local-ui-zh-cn.patch
+cd <unified>/firmware/handheld && git apply --check patches/01-local-ui-zh-cn.patch
 ```
 
 `patches/i-slint-core-1.12.1-bitpacked-alpha.patch` 由 `build_fusion_pixel_full.sh` 自动应用，不要手工重复打。
