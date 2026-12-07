@@ -356,25 +356,34 @@ class HandheldMegadrive extends Module with Core {
   }
 
   // ========================================================================
-  //  Cartridge bridge. Both sides use the same clock, but the board stops
-  //  while a fetch is outstanding so its internal DTACK cannot beat SDRAM.
+  //  Cartridge bridge. The base ROM window relies on the ASIC's own DTACK, so
+  //  MCLK2 is paused while a line is fetched (same as the MiSTer port). The
+  //  extended window and backup RAM answer through the bridge's DTACK.
+  //
+  //  A stuck fetch must never corrupt an in-flight VDP DMA burst: the old
+  //  watchdog disabled the bridge for a cycle, which wiped its line cache and
+  //  responseValid, so the DMA FSM resumed with stale/invalid data and the
+  //  picture froze with continuous DAC noise. The watchdog now only nudges the
+  //  bridge FSM back to idle (retry) while keeping cached lines, and gives the
+  //  core one ungated cycle so the access can be retried.
   // ========================================================================
   val cartridge = withClockAndReset(mclk2, resetMd) { Module(new MdCartridgeBridge(lineWords = 4)) }
-  // Safety net: if the bridge ever sticks in romWait/ramAccess it would hold
-  // coreRun low forever, freezing the picture and leaving the DAC repeating
-  // one sample (continuous noise). After ~2.4 ms of uninterrupted stall in
-  // the ungated MCLK2 domain, flush the bridge for one cycle so the core
-  // clock resumes and the access can be retried.
   val stallWatchdog = withClockAndReset(mclk2, resetMd) {
     val count = RegInit(0.U(18.W))
+    val armed = RegInit(true.B)
     when (focusMd && !hostResetMd && core.io.BOARD_READY && cartridge.io.stall) {
       count := Mux(count.andR, count, count + 1.U)
     } .elsewhen (count =/= 0.U) {
       count := count - 1.U
     }
-    count.andR
+    // One-shot: after a retry, wait for the stall to actually clear before
+    // re-arming, so a persistently slow access is not nudged every cycle.
+    when (count.andR) { armed := false.B }
+      .elsewhen (!cartridge.io.stall) { armed := true.B }
+    count.andR && armed
   }
-  cartridge.io.enabled      := !hostResetMd && core.io.BOARD_READY && !stallWatchdog
+  cartridge.io.enabled      := !hostResetMd && core.io.BOARD_READY
+  cartridge.io.retry        := stallWatchdog
   cartridge.io.masterSystem := cartMode
   cartridge.io.romSize      := romSizeMd
   cartridge.io.romMask      := romMaskMd
@@ -540,9 +549,17 @@ class HandheldMegadrive extends Module with Core {
   io.video.vblank := videoVblank
 
   // FM and PSG have already passed through the HAL conditioner. Mute while
-  // the core is held in reset/not ready; otherwise the DAC holds its last
-  // sample and produces a continuous tone or hiss after a stall.
-  val audioReady = RegNext(core.io.BOARD_READY && !hostReset, false.B)
+  // the core is held in reset/not ready, and whenever the cartridge bridge is
+  // waiting on SDRAM: with the DTACK-based wait the core clock keeps running,
+  // but the conditioned sample stalls for a few cycles and the DAC would
+  // otherwise repeat one value as a click/hiss. Two flops bring the mclk2-domain
+  // stall into CLK_SYS before it gates audio (same pattern as MiSTer's
+  // ~clk_en | dma_z80_req mute).
+  val stallAudioMd = withClockAndReset(mclk2, resetMd) {
+    RegNext(cartridge.io.stall, false.B)
+  }
+  val stallAudioSys = RegNext(RegNext(stallAudioMd, false.B), false.B)
+  val audioReady = RegNext(core.io.BOARD_READY && !hostReset && !stallAudioSys, false.B)
   io.audio.left := Mux(audioReady, RegNext(core.io.AUDIO_L).asSInt, 0.S(16.W))
   io.audio.right := Mux(audioReady, RegNext(core.io.AUDIO_R).asSInt, 0.S(16.W))
 

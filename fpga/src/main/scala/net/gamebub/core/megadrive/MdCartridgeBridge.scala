@@ -14,6 +14,10 @@ class MdCartridgeBridge(lineWords: Int = 1) extends Module {
   val useBuffer = lineWords > 1
   val io = IO(new Bundle {
     val enabled = Input(Bool())
+    // A one-cycle watchdog nudge: abandon a stuck fetch and retry it.
+    // Unlike !enabled this keeps the cached ROM lines, so an in-flight
+    // DMA burst can resume without re-reading the whole line.
+    val retry = Input(Bool())
     val masterSystem = Input(Bool())
     val romSize = Input(UInt(25.W))
     val romMask = Input(UInt(24.W))
@@ -133,7 +137,11 @@ class MdCartridgeBridge(lineWords: Int = 1) extends Module {
     responseValid := false.B
     valid.foreach(_ := false.B)
     replace := 0.U
-  }
+  } .elsewhen (io.retry) {
+    // Only unwind the FSM. Keep responseValid and the cached lines so
+    // the interrupted ROM/DMA access is retried against warm cache.
+    state := State.idle
+  } .otherwise {
   switch (state) {
     is (State.idle) {
       when (active && !bufferHit) { start() }
@@ -168,5 +176,6 @@ class MdCartridgeBridge(lineWords: Int = 1) extends Module {
       when (!active || bufferHit) { state := State.idle }
         .elsewhen (!matchingResponse) { start() }
     }
+  }
   }
 }

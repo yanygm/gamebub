@@ -77,6 +77,18 @@ MD 核心原基于更早的框架（`InputV0`/`LcdZoomV0` 接口），已适配�
      会被固件拒绝。ROM `max_size` 与核心 `RomMaxBytes` 提升到 16 MB
      （平台 SDRAM 为 MT48LC16M16，SNES 核心也已支持 16 MB）。
    - 其余 314 个标准 `.md/.gen` dump 头均位于 0x100，无需转换。
+9. 音乐游戏（如 `★16位节奏大陆.md`）爆音/卡死的进一步修复（对照三家上游源码确认）：
+   - **静音对齐 MiSTer**：把 mclk2 域的 `cartridge.io.stall` 经两级同步送进 CLK_SYS，
+     纳入 `audioReady`；ROM 等待期间 DAC 输出 0，消除冻结采样产生的持续噪音/爆音
+     （对应 MiSTer `audio_cond.mute(~clk_en | dma_z80_req)` 的做法）。
+   - **看门狗不再破坏 DMA**：原看门狗超时时把 `cartridge.io.enabled` 拉低一个周期，
+     会清空行缓存与 `responseValid`，正在进行中的 VDP DMA burst 恢复后读到无效数据 →
+     画面卡死。现改为新增 `retry` 输入：只把桥接器 FSM 拉回 idle 并保留缓存行，
+     同时给核心一个非门控周期重试访问；看门狗改为 one-shot（触发后等 stall 真正
+     清除才重新装填），避免连续多拍 nudging。
+   - 说明：基础 ROM 窗口的 DTACK 由 MD ASIC（ym6045）内部产生，不受 `ext_dtack`
+     控制，因此保留 MCLK2 门控（与 MiSTer 移植版一致）；完全取消门控改用 DTACK
+     等待会让 53 MHz SDRAM + CDC 的数据晚于 ASIC 应答，读到错误数据，故未采用。
 
 验证：`./mill -i root.compile` 通过（198 个 Scala 源文件）；
 `HandheldTop ... net.gamebub.core.megadrive.HandheldMegadrive 4` elaborate 成功（生成 39 个 SV 文件）；
