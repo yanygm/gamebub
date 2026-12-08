@@ -84,8 +84,11 @@ MD 核心原基于更早的框架（`InputV0`/`LcdZoomV0` 接口），已适配�
    - **看门狗不再破坏 DMA**：原看门狗超时时把 `cartridge.io.enabled` 拉低一个周期，
      会清空行缓存与 `responseValid`，正在进行中的 VDP DMA burst 恢复后读到无效数据 →
      画面卡死。现改为新增 `retry` 输入：只把桥接器 FSM 拉回 idle 并保留缓存行，
-     同时给核心一个非门控周期重试访问；看门狗改为 one-shot（触发后等 stall 真正
-     清除才重新装填），避免连续多拍 nudging。
+     同时给核心一个非门控周期重试访问。
+   - **看门狗改周期性单拍（修复卡死）**：曾短暂使用 one-shot（触发后等 stall 清除才
+     重新装填），但存在死锁：若首次 retry 未能清除 stall，`armed` 永久为 false，
+     `coreRun` 常低 → 核心时钟永久停止、画面彻底冻结。现改为计数饱和即 fire 一拍
+     并清零重载，stall 持续时约每 2.4 ms 重试一次，既不连续多拍也不永久停钟。
    - 说明：基础 ROM 窗口的 DTACK 由 MD ASIC（ym6045）内部产生，不受 `ext_dtack`
      控制，因此保留 MCLK2 门控（与 MiSTer 移植版一致）；完全取消门控改用 DTACK
      等待会让 53 MHz SDRAM + CDC 的数据晚于 ASIC 应答，读到错误数据，故未采用。

@@ -369,18 +369,19 @@ class HandheldMegadrive extends Module with Core {
   // ========================================================================
   val cartridge = withClockAndReset(mclk2, resetMd) { Module(new MdCartridgeBridge(lineWords = 4)) }
   val stallWatchdog = withClockAndReset(mclk2, resetMd) {
+    // Periodic one-cycle nudge, NOT one-shot. A one-shot that only re-arms
+    // after the stall clears can deadlock: if the first retry fails to clear
+    // it, armed stays low forever, coreRun stays 0 and the picture freezes.
+    // Reloading the counter on fire yields one retry every ~2.4 ms while the
+    // stall persists, without nudging on back-to-back cycles.
     val count = RegInit(0.U(18.W))
-    val armed = RegInit(true.B)
-    when (focusMd && !hostResetMd && core.io.BOARD_READY && cartridge.io.stall) {
-      count := Mux(count.andR, count, count + 1.U)
-    } .elsewhen (count =/= 0.U) {
-      count := count - 1.U
+    val watching = focusMd && !hostResetMd && core.io.BOARD_READY && cartridge.io.stall
+    when (!watching || count.andR) {
+      count := 0.U
+    } .otherwise {
+      count := count + 1.U
     }
-    // One-shot: after a retry, wait for the stall to actually clear before
-    // re-arming, so a persistently slow access is not nudged every cycle.
-    when (count.andR) { armed := false.B }
-      .elsewhen (!cartridge.io.stall) { armed := true.B }
-    count.andR && armed
+    count.andR
   }
   cartridge.io.enabled      := !hostResetMd && core.io.BOARD_READY
   cartridge.io.retry        := stallWatchdog
