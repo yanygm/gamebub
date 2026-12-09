@@ -93,6 +93,35 @@ MD 核心原基于更早的框架（`InputV0`/`LcdZoomV0` 接口），已适配�
      控制，因此保留 MCLK2 门控（与 MiSTer 移植版一致）；完全取消门控改用 DTACK
      等待会让 53 MHz SDRAM + CDC 的数据晚于 ASIC 应答，读到错误数据，故未采用。
 
+### 10. 音乐游戏杂音 / 无声 / 不定时卡死的根因与修复
+
+对照 MiSTer 上游源码逐项核查后，定位到三个相互关联的问题：
+
+1. **杂音 / 无声 —— 静音条件误读上游**。MiSTer `MegaDrive.sv` 中
+   `audio_cond.mute` 的输入是 `~clk_en | dma_z80_req`，即仅在卡带下载和 OSD
+   暂停时静音，**ROM 等待期间从不静音**。本移植此前把 `cartridge.io.stall`
+   同步进 CLK_SYS 后并入 `audioReady`，于是每次 PCM 读 ROM 的几拍等待都会
+   把 DAC 硬切到 0。音乐游戏几乎每个音符都要流式读取 PCM，导致 DAC 被反复
+   静音/恢复，表现为颗粒噪声，stall 密集时则近乎无声。现改为只在 stall
+   持续 ~2.4 ms（真正的挂起，正常 SDRAM 读取远短于此）时才静音，普通 PCM
+   流不再被切断；conditioner 本身在短 stall 期间保持上次滤波值。这样既保住
+   了此前「冻结时噪音被静音」的效果，又消除了正常播放的杂音/无声。
+
+2. **不定时长后卡死 —— 看门狗 retry 没有复位 CDC 事务**。看门狗在 stall
+   持续约 2.4 ms 时把桥 FSM 拉回 idle，但 `romLineCdc` 的 `pending`/`ack`
+   握手对仍处于未匹配状态，`rom.ready` 再也不会拉高，桥停在 romIssue、
+   `stall` 常高、核心时钟被永久门控。`MdMemoryCdc` 新增 `abort` 输入：
+   慢域把 `ack` 追平当前 `req` 使 `slow.enable` 归零，快域清除 `pending`；
+   封装层在 watchdog 触发时把 abort 保持 16 个 mclk2 周期（保证跨到慢域），
+   同时清掉自身 `pending`。这样一次重试能真正恢复，而不是仅重置 FSM。
+   新增单测 `MdMemoryCdcSpec` 验证「慢侧永不 done → abort → 后续请求仍正常」。
+
+3. **采样率不匹配（残留风险）**：conditioner 以 `CLK_SYS/504 ≈ 106.5 kHz`
+   更新，DAC 走 `AudioV0` 固定 48 kHz 直接取当前值、无重采样滤波，会把
+   106.5 kHz 镜像混进音频（《AudioV1》文档已描述该问题）。这是所有使用
+   AudioV0 的核心共有的框架限制，非音乐游戏独有，故未在本次改动中处理；
+   若仍需进一步降噪，需为 MD 接入 AudioV1 或异步采样率转换。
+
 验证：`./mill -i root.compile` 通过（198 个 Scala 源文件）；
 `HandheldTop ... net.gamebub.core.megadrive.HandheldMegadrive 4` elaborate 成功（生成 39 个 SV 文件）；
 NES 核心 elaborate 同样成功（37 个 SV 文件）。

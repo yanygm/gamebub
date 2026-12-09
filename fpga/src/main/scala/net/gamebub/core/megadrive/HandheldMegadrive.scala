@@ -398,11 +398,26 @@ class HandheldMegadrive extends Module with Core {
   core.io.CART_DATA         := cartridge.io.dataRead
   core.io.CART_DATA_EN      := cartridge.io.dataEnable
   core.io.CART_DTACK        := cartridge.io.dtack
+  // Keep the watchdog's one-cycle grant in coreRun: it is the escape hatch
+  // that prevents a persistently stuck stall from stopping the core clock
+  // forever (the deadlock fixed in 944dedf). The actual retry handling is in
+  // the romLineCdc wrapper below, which also aborts the in-flight CDC
+  // transaction so a hung SDRAM read cannot wedge the bridge in romIssue.
   coreRun := hostResetMd || !core.io.BOARD_READY || stallWatchdog ||
     (focusMd && !cartridge.io.stall)
   val romLineCdc = withClockAndReset(mclk2, resetMd) { Module(new MdMemoryCdc(25, 128)) }
   romLineCdc.io.slowClock := clock
   romLineCdc.io.slowReset := reset
+  // On a watchdog retry, abort the in-flight ROM-line handshake. Without this
+  // the bridge FSM restarts but the CDC's pending/ack pair stays unmatched, so
+  // rom.ready never rises again and the core clock stays gated -- a permanent
+  // freeze. Hold the abort for several mclk2 cycles so the slow domain sees it.
+  val romAbort = withClockAndReset(mclk2, resetMd) {
+    val cnt = RegInit(0.U(4.W))
+    when (stallWatchdog) { cnt := 15.U }.elsewhen (cnt =/= 0.U) { cnt := cnt - 1.U }
+    cnt =/= 0.U
+  }
+  romLineCdc.io.abort := romAbort
   withClockAndReset(mclk2, resetMd) {
     val pending = RegInit(false.B)
     val address = Reg(UInt(25.W))
@@ -414,7 +429,7 @@ class HandheldMegadrive extends Module with Core {
     romLineCdc.io.fast.write := false.B
     romLineCdc.io.fast.dataWrite := 0.U
     romLineCdc.io.fast.writeStrobe := 0.U
-    when (done) { pending := false.B }
+    when (done || romAbort) { pending := false.B }
     when (cartridge.io.rom.ready && cartridge.io.rom.enable) {
       pending := true.B
       address := cartridge.io.rom.address
@@ -438,6 +453,7 @@ class HandheldMegadrive extends Module with Core {
   val sramCdc = withClockAndReset(mclk2, resetMd) { Module(new MdMemoryCdc(18, 16)) }
   sramCdc.io.slowClock := clock
   sramCdc.io.slowReset := reset
+  sramCdc.io.abort := false.B
   sramCdc.io.fast <> cartridge.io.ram
   sramArbiter.io.initiator(1) <> sramCdc.io.slow
   saveExport.io.ramWritten := sramCdc.io.slow.enable && sramCdc.io.slow.write && sramCdc.io.slow.done
@@ -554,18 +570,28 @@ class HandheldMegadrive extends Module with Core {
   io.video.hblank := videoHblank && !padSlot
   io.video.vblank := videoVblank
 
-  // FM and PSG have already passed through the HAL conditioner. Mute while
-  // the core is held in reset/not ready, and whenever the cartridge bridge is
-  // waiting on SDRAM: with the DTACK-based wait the core clock keeps running,
-  // but the conditioned sample stalls for a few cycles and the DAC would
-  // otherwise repeat one value as a click/hiss. Two flops bring the mclk2-domain
-  // stall into CLK_SYS before it gates audio (same pattern as MiSTer's
-  // ~clk_en | dma_z80_req mute).
-  val stallAudioMd = withClockAndReset(mclk2, resetMd) {
-    RegNext(cartridge.io.stall, false.B)
+  // FM and PSG have already passed through the HAL conditioner.
+  //
+  // Do NOT mute on every ROM stall: MiSTer's mute is ~clk_en | dma_z80_req
+  // (core download / OSD pause only) and never fires on a normal ROM wait.
+  // Music games stream PCM from ROM and stall on nearly every note, so the
+  // previous stall-based mute chopped the DAC and produced the reported
+  // grainy/silent sound. The conditioner holds its last filtered sample
+  // across a short stall, so leaving the DAC alone is correct.
+  //
+  // Keep a safety mute only for a SUSTAINED stall (a genuine hang, not PCM
+  // streaming): 18 mclk2 cycles of count is ~2.4 ms at 107 MHz, so a normal
+  // SDRAM fetch never reaches it. This retains the old fix's benefit during
+  // a real freeze without touching normal playback.
+  val longStallMd = withClockAndReset(mclk2, resetMd) {
+    val cnt = RegInit(0.U(18.W))
+    when (cartridge.io.stall) {
+      when (!cnt.andR) { cnt := cnt + 1.U }
+    } .otherwise { cnt := 0.U }
+    cnt.andR
   }
-  val stallAudioSys = RegNext(RegNext(stallAudioMd, false.B), false.B)
-  val audioReady = RegNext(core.io.BOARD_READY && !hostReset && !stallAudioSys, false.B)
+  val longStallSys = RegNext(RegNext(longStallMd, false.B), false.B)
+  val audioReady = RegNext(core.io.BOARD_READY && !hostReset && !longStallSys, false.B)
   io.audio.left := Mux(audioReady, RegNext(core.io.AUDIO_L).asSInt, 0.S(16.W))
   io.audio.right := Mux(audioReady, RegNext(core.io.AUDIO_R).asSInt, 0.S(16.W))
 

@@ -11,6 +11,10 @@ class MdMemoryCdc(addressWidth: Int, dataWidth: Int) extends Module {
   val io = IO(new Bundle {
     val slowClock = Input(Clock())
     val slowReset = Input(Reset())
+    // Abandon an in-flight transaction whose slow-side done never arrived.
+    // Held for several fast cycles so the 2-flop sync into the slow domain
+    // cannot miss it. Both domains resynchronise to a matched req/ack pair.
+    val abort = Input(Bool())
     val fast = new MemoryInterface(addressWidth, dataWidth)
     val slow = Flipped(new MemoryInterface(addressWidth, dataWidth))
   })
@@ -25,6 +29,7 @@ class MdMemoryCdc(addressWidth: Int, dataWidth: Int) extends Module {
     val req = RegNext(RegNext(request, false.B), false.B)
     val ack = RegInit(false.B)
     val data = Reg(UInt(dataWidth.W))
+    val abortSlow = RegNext(RegNext(io.abort, false.B), false.B)
     io.slow.enable := req =/= ack
     io.slow.address := address
     io.slow.write := write
@@ -34,12 +39,16 @@ class MdMemoryCdc(addressWidth: Int, dataWidth: Int) extends Module {
       data := io.slow.dataRead
       ack := req
     }
+    // Abandon a request the slow side never acknowledged: pull ack up to the
+    // current request so req =/= ack drops and the slow port goes idle. The
+    // fast side mirrors this by clearing pending on abort.
+    when (abortSlow) { ack := req }
     (ack, data)
   }
   val ackFast = RegNext(RegNext(ack, false.B), false.B)
   io.fast.done := pending && ackFast === request
   io.fast.dataRead := result
-  when (io.fast.done) {
+  when (io.fast.done || io.abort) {
     pending := false.B
   } .elsewhen (!pending && io.fast.enable) {
     address := io.fast.address
