@@ -93,11 +93,15 @@ class MemoryArbiter(addressWidth: Int, dataWidth: Int, n: Int, fair: Boolean = f
   def differs(request: MemoryInterface): Bool = request.enable && (
     request.address =/= busyAddress || request.write =/= busyWrite ||
     (request.write && (request.dataWrite =/= busyDataWrite || request.writeStrobe =/= busyStrobe)))
-  val ownerRequest = Mux1H(busyOwner, io.initiator)
-  val ownerDiffers = differs(ownerRequest)
   /// In the done cycle: who may take the target right away.
   val doneCandidates = VecInit(io.initiator.map(differs))
-  val doneChosen: Vec[Bool] = if (fair) roundRobin(doneCandidates) else VecInit(busyOwner.map(_ && ownerDiffers))
+  // busyOwner is one-hot, so the request selected by Mux1H(busyOwner, initiators)
+  // is exactly initiator(i) for the owner i. Testing differs() per initiator and
+  // gating by busyOwner(i) is equivalent but avoids a wide Mux1H followed by a
+  // second address/data compare in the done-cycle driver path. That compare was
+  // the long pole into the SRAM controller at 107 MHz.
+  val doneChosen: Vec[Bool] = if (fair) roundRobin(doneCandidates)
+    else VecInit(busyOwner.zip(doneCandidates).map { case (owner, candidate) => owner && candidate })
   val doneAny = doneChosen.asUInt.orR
   driver := Mux(busy && io.target.done, doneChosen, Mux(busy, busyOwner, requestChosen))
 

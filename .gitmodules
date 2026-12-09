@@ -1,3 +1,0 @@
-[submodule "hdmi"]
-	path = fpga/verilog/hdmi
-	url = https://github.com/elipsitz/systemverilog-hdmi
