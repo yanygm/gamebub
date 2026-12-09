@@ -465,11 +465,13 @@ class HandheldMegadrive extends Module with Core {
   val gamePixel = videoPixelValid && !videoHblank && !videoVblank
 
   // --- Narrow-game centering --------------------------------------------
-  // The framework advances the framebuffer X pointer only on dataEnable and
-  // resets X at the start of hblank. Emit the left pad during the LAST slots
-  // of hblank (where the core is already blanking), so real game pixels are
-  // never overwritten or dropped. Previously the pad was emitted during the
-  // active line, competing with game pixels and leaving an asymmetric image.
+  // The framework advances the framebuffer X pointer only on dataEnable while
+  // hblank is low (see HandheldTop: the hblank branch wins over dataEnable),
+  // and resets X at the start of hblank. Emit the left pad during the LAST
+  // slots of hblank and deassert our hblank for those slots, so X advances
+  // across the pad and the game pixels begin at column (320 - width) / 2.
+  // Keeping hblank high during the pad would write every pad pixel to column
+  // 0 and leave the game at column 0, i.e. all the empty space on the right.
   val lineActiveCount = RegInit(0.U(10.W))
   val lastLineActive = RegInit(320.U(10.W))
   val enteringHblank = videoHblank && !RegNext(videoHblank, true.B)
@@ -546,7 +548,10 @@ class HandheldMegadrive extends Module with Core {
   io.video.data.r := Mux(padSlot, 0.U(5.W), videoPixel(14, 10))
   io.video.data.g := Mux(padSlot, 0.U(5.W), videoPixel(9, 5))
   io.video.data.b := Mux(padSlot, 0.U(5.W), videoPixel(4, 0))
-  io.video.hblank := videoHblank
+  // Deassert hblank for the padding slots so the framework counts them into
+  // framebufferX. The core's own HBLANK is still high, so no game pixel is
+  // dropped and the hblank edge at line end still resets X/increments Y.
+  io.video.hblank := videoHblank && !padSlot
   io.video.vblank := videoVblank
 
   // FM and PSG have already passed through the HAL conditioner. Mute while
