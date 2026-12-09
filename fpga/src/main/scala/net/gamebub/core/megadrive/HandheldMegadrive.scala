@@ -8,6 +8,7 @@ import chisel3.experimental._
 
 import net.gamebub.framework._
 import net.gamebub.framework.interface._
+import lib.audio.AudioFilterChain
 import lib.mem._
 import lib.mem.cache.LineReadCache
 import lib.mem.sdram.BurstSdramController
@@ -592,8 +593,25 @@ class HandheldMegadrive extends Module with Core {
   }
   val longStallSys = RegNext(RegNext(longStallMd, false.B), false.B)
   val audioReady = RegNext(core.io.BOARD_READY && !hostReset && !longStallSys, false.B)
-  io.audio.left := Mux(audioReady, RegNext(core.io.AUDIO_L).asSInt, 0.S(16.W))
-  io.audio.right := Mux(audioReady, RegNext(core.io.AUDIO_R).asSInt, 0.S(16.W))
+
+  // AudioV0's DAC takes one sample per 48 kHz audio frame directly from the
+  // bus. The conditioner updates it at the 53.69 MHz system clock, so without
+  // resampling its images fold back into the audio band. Use the same chain as
+  // the SNES/NES/GB/GBA cores: CIC decimation, FIR anti-alias low-pass, then
+  // Catmull-Rom interpolation to 48 kHz. Mute before the filter so the DC
+  // blocker rides out a sustained-stall mute instead of clicking.
+  val audioIn = Wire(Vec(2, SInt(16.W)))
+  audioIn(0) := Mux(audioReady, RegNext(core.io.AUDIO_L).asSInt, 0.S(16.W))
+  audioIn(1) := Mux(audioReady, RegNext(core.io.AUDIO_R).asSInt, 0.S(16.W))
+  val audioFilter = Module(new AudioFilterChain(
+    inputRateHz = ClockSystemHz,
+    cicR = (ClockSystemHz.toFloat / (4 * 48000)).ceil.toInt,
+    dataBits = 16,
+    outputRateHz = 48000,
+  ))
+  audioFilter.io.in := audioIn
+  io.audio.left := audioFilter.io.out(0)
+  io.audio.right := audioFilter.io.out(1)
 
   val buttonFilter = Module(new ButtonFilter(new InputBasicV0.Buttons))
   buttonFilter.io.enable := true.B

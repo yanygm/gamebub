@@ -116,11 +116,16 @@ MD 核心原基于更早的框架（`InputV0`/`LcdZoomV0` 接口），已适配�
    同时清掉自身 `pending`。这样一次重试能真正恢复，而不是仅重置 FSM。
    新增单测 `MdMemoryCdcSpec` 验证「慢侧永不 done → abort → 后续请求仍正常」。
 
-3. **采样率不匹配（残留风险）**：conditioner 以 `CLK_SYS/504 ≈ 106.5 kHz`
-   更新，DAC 走 `AudioV0` 固定 48 kHz 直接取当前值、无重采样滤波，会把
-   106.5 kHz 镜像混进音频（《AudioV1》文档已描述该问题）。这是所有使用
-   AudioV0 的核心共有的框架限制，非音乐游戏独有，故未在本次改动中处理；
-   若仍需进一步降噪，需为 MD 接入 AudioV1 或异步采样率转换。
+3. **采样率不匹配 —— 已接入与 SNES 相同的重采样链**。conditioner 以
+   `CLK_SYS/504 ≈ 106.5 kHz` 更新 PSG，FM 也在 53.69 MHz 域持续产出采样，
+   而 `AudioV0` 的 DAC 固定 48 kHz 直接取总线当前值。MiSTer 在
+   `sys/audio_out.sv` 中以 48 kHz 取样后还经过 IIR + DC blocker 才送 I2S；
+   Game Bub 的对应实现是核心侧的 `lib.audio.AudioFilterChain`（CIC 抽取 →
+   FIR 抗混低通 → Catmull-Rom 分数插值到 48 kHz），SNES/NES/GB/GBA 均已使用，
+   MD 此前是唯一直连 DAC 的核心。现按 SNES 参数接入：
+   `inputRateHz = ClockSystemHz (≈53.69 MHz)`、`cicR = ceil(ClockSystemHz/(4*48000)) = 280`、
+   `outputRateHz = 48000`；静音放在滤波器之前，让 DC blocker 吸收长 stall
+   静音产生的跳变。这样无需改框架或切到 AudioV1 即可消除镜像噪声。
 
 验证：`./mill -i root.compile` 通过（198 个 Scala 源文件）；
 `HandheldTop ... net.gamebub.core.megadrive.HandheldMegadrive 4` elaborate 成功（生成 39 个 SV 文件）；
