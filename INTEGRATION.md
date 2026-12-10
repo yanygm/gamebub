@@ -84,9 +84,10 @@ MD 核心原基于更早的框架（`InputV0`/`LcdZoomV0` 接口），已适配�
      （平台 SDRAM 为 MT48LC16M16，SNES 核心也已支持 16 MB）。
    - 其余 314 个标准 `.md/.gen` dump 头均位于 0x100，无需转换。
 9. 音乐游戏（如 `★16位节奏大陆.md`）爆音/卡死的进一步修复（对照三家上游源码确认）：
-   - **静音对齐 MiSTer**：把 mclk2 域的 `cartridge.io.stall` 经两级同步送进 CLK_SYS，
-     纳入 `audioReady`；ROM 等待期间 DAC 输出 0，消除冻结采样产生的持续噪音/爆音
-     （对应 MiSTer `audio_cond.mute(~clk_en | dma_z80_req)` 的做法）。
+   - **静音对齐 MiSTer（此早期方案已被第 10 节推翻）**：曾把 mclk2 域的
+     `cartridge.io.stall` 同步进 CLK_SYS 纳入 `audioReady`，在 ROM 等待期间把 DAC
+     输出 0。该做法会切断音乐游戏的 PCM 流，最终方案见第 10 节（完全不因 stall
+     静音，复位时 hold 最后采样）。
    - **看门狗不再破坏 DMA**：原看门狗超时时把 `cartridge.io.enabled` 拉低一个周期，
      会清空行缓存与 `responseValid`，正在进行中的 VDP DMA burst 恢复后读到无效数据 →
      画面卡死。现改为新增 `retry` 输入：只把桥接器 FSM 拉回 idle 并保留缓存行，
@@ -103,24 +104,34 @@ MD 核心原基于更早的框架（`InputV0`/`LcdZoomV0` 接口），已适配�
 
 对照 MiSTer 上游源码逐项核查后，定位到三个相互关联的问题：
 
-1. **杂音 / 无声 —— 静音条件误读上游**。MiSTer `MegaDrive.sv` 中
-   `audio_cond.mute` 的输入是 `~clk_en | dma_z80_req`，即仅在卡带下载和 OSD
-   暂停时静音，**ROM 等待期间从不静音**。本移植此前把 `cartridge.io.stall`
-   同步进 CLK_SYS 后并入 `audioReady`，于是每次 PCM 读 ROM 的几拍等待都会
-   把 DAC 硬切到 0。音乐游戏几乎每个音符都要流式读取 PCM，导致 DAC 被反复
-   静音/恢复，表现为颗粒噪声，stall 密集时则近乎无声。现改为只在 stall
-   持续 ~2.4 ms（真正的挂起，正常 SDRAM 读取远短于此）时才静音，普通 PCM
-   流不再被切断；conditioner 本身在短 stall 期间保持上次滤波值。这样既保住
-   了此前「冻结时噪音被静音」的效果，又消除了正常播放的杂音/无声。
+1. **杂音 / 无声 —— 静音条件误读上游，且 YM2612 DAC 路径选错**。
+   (a) MiSTer `MegaDrive.sv` 中 `audio_cond.mute` 的输入是 `~clk_en | dma_z80_req`，
+       即仅在卡带下载和 OSD 暂停时静音，**ROM 等待期间从不静音**。本移植此前把
+       `cartridge.io.stall` 同步进 CLK_SYS 后并入 `audioReady`，每次 PCM 读 ROM 的
+       几拍等待都把 DAC 硬切到 0；后来一度改成「连续 stall ~2.4 ms 才静音」，
+       仍会在 PCM 密集时反复切断，表现为颗粒噪声/近乎无声。现**完全取消 stall
+       静音**：`audioReady` 只取 `core.io.BOARD_READY && !hostReset`，音频链持续
+       馈入，由 conditioner 自身在短 stall 期间保持上次 IIR 值。
+   (b) 即便在复位/失焦（`hostReset`）时也 **hold 最后采样**而非注入 0 阶跃：
+       DC blocker 时间常数约 21 ms，硬归零会在游戏开始时振铃数百个采样。
+   (c) `verilog/megadrive/rtl/main.v` 的 `.fm_mode` 原为 `1'b1`（YM3438 路径），
+       该路径下 MOL/MOR 被门控为静音值，PCM（通道 6）无法输出。改为 `1'b0`
+       选中 `MOL_2612/MOR_2612` 的 DAC 仿真路径，PCM 恢复。
 
-2. **不定时长后卡死 —— 看门狗 retry 没有复位 CDC 事务**。看门狗在 stall
-   持续约 2.4 ms 时把桥 FSM 拉回 idle，但 `romLineCdc` 的 `pending`/`ack`
-   握手对仍处于未匹配状态，`rom.ready` 再也不会拉高，桥停在 romIssue、
-   `stall` 常高、核心时钟被永久门控。`MdMemoryCdc` 新增 `abort` 输入：
-   慢域把 `ack` 追平当前 `req` 使 `slow.enable` 归零，快域清除 `pending`；
-   封装层在 watchdog 触发时把 abort 保持 16 个 mclk2 周期（保证跨到慢域），
-   同时清掉自身 `pending`。这样一次重试能真正恢复，而不是仅重置 FSM。
-   新增单测 `MdMemoryCdcSpec` 验证「慢侧永不 done → abort → 后续请求仍正常」。
+2. **不定时长后卡死 —— 两个独立缺陷**：
+   (a) 看门狗 retry 没有复位 CDC 事务。看门狗在 stall 持续约 2.4 ms 时把桥 FSM
+       拉回 idle，但 `romLineCdc` 的 `pending`/`ack` 握手对仍处于未匹配状态，
+       `rom.ready` 再也不会拉高，桥停在 romIssue、`stall` 常高、核心时钟被永久
+       门控。`MdMemoryCdc` 新增 `abort` 输入：慢域把 `ack` 追平当前 `req` 使
+       `slow.enable` 归零，快域清除 `pending`；封装层在 watchdog 触发时把 abort
+       保持 16 个 mclk2 周期（保证跨到慢域），同时清掉自身 `pending`。新增单测
+       `MdMemoryCdcSpec` 验证「慢侧永不 done → abort → 后续请求仍正常」。
+   (b) abort 窗口的假 ready 投毒 cache（随机卡死的另一来源）。`rom.ready` 原为
+       `!pending || done`，而 abort 期间 `pending` 被每拍清零，于是 ready 假高，
+       桥接器进入 romWait 并把 `result` 里**上一个地址的缓存行**按新 tag 写入
+       cache。此后访问该 tag 全部命中脏数据，CPU 执行乱码、随机卡死。现改为
+       `cartridge.io.rom.ready := (!pending || done) && !romAbort`，整个 abort
+       窗口压低 ready，桥停在 romIssue，abort 结束后重新发起干净请求。
 
 3. **采样率不匹配 —— 已接入与 SNES 相同的重采样链**。conditioner 以
    `CLK_SYS/504 ≈ 106.5 kHz` 更新 PSG，FM 也在 53.69 MHz 域持续产出采样，
@@ -130,12 +141,12 @@ MD 核心原基于更早的框架（`InputV0`/`LcdZoomV0` 接口），已适配�
    FIR 抗混低通 → Catmull-Rom 分数插值到 48 kHz），SNES/NES/GB/GBA 均已使用，
    MD 此前是唯一直连 DAC 的核心。现按 SNES 参数接入：
    `inputRateHz = ClockSystemHz (≈53.69 MHz)`、`cicR = ceil(ClockSystemHz/(4*48000)) = 280`、
-   `outputRateHz = 48000`；静音放在滤波器之前，让 DC blocker 吸收长 stall
-   静音产生的跳变。这样无需改框架或切到 AudioV1 即可消除镜像噪声。
+   `outputRateHz = 48000`；无需改框架或切到 AudioV1 即可消除镜像噪声。
 
-验证：`./mill -i root.compile` 通过（198 个 Scala 源文件）；
-`HandheldTop ... net.gamebub.core.megadrive.HandheldMegadrive 4` elaborate 成功（生成 39 个 SV 文件）；
-NES 核心 elaborate 同样成功（37 个 SV 文件）。
+验证：`./mill -i root.compile` 通过（56/56）；`MdVideoCenteringSpec` 5 个单测全通过；
+`HandheldTop ... net.gamebub.core.megadrive.HandheldMegadrive 4` rev4 elaborate 成功（生成 47 个 SV）；
+全套测试中 MD 相关 suite 18/18 全通过，14 个失败均为既有基线
+（`gba.ARM7TDMISpec` 13 个 + `SaveStateProgramLoaderSpec` 1 个），与本次改动无关。
 
 ---
 
@@ -181,11 +192,20 @@ make package-megadrive package-nes   # SD 卡核心包
   门控是必需的：padWindow 与 hblank 同拍更新，去掉它会让上升沿在诞生那一刻
   被屏蔽，`framebufferY` 不再递增；代价只是 pad 少 1 列（31 vs 32），不可见。
   320 宽游戏（`narrowPad == 0`）不进入窗口，行为与原始路径一致。
-- 测试：新增 `MdVideoCenteringSpec`（4 个单测），验证 320/256 宽每行恰好一个
-  hblank 上升沿、256 宽的 pad 为 31 列、禁用居中时无 pad，全部通过。
-  `root.compile` 与 rev4 `HandheldMegadrive` elaborate 通过（43 个 SV，含
-  `MdVideoCentering.sv`）。完整套件中 16 个失败均为既有基线
-  （`gameboy.CpuSpec` / `gba.ARM7TDMISpec`），与本次改动无关。
+- 测试：新增 `MdVideoCenteringSpec`（5 个单测），验证 320/256 宽每行恰好一个
+  hblank 上升沿、256 宽的 pad 为 31 列、禁用居中时无 pad、以及 vblank 后首行
+  pad 正常，全部通过。
+  `root.compile` 与 rev4 `HandheldMegadrive` elaborate 通过（含 `MdVideoCentering.sv`）。
+  完整套件中 14 个失败均为既有基线
+  （`gba.ARM7TDMISpec` 13 个 + `SaveStateProgramLoaderSpec` 1 个），与本次改动无关。
+- **左上细线（真机反馈「居中了但左上有条细线」）**：顶行光栅的 pad 实际来自
+  vblank 内最后一个 hblank（HandheldTop 在 hblank 边沿把 X 清零、Y 递增）。
+  原实现在 vblank 期间清 `padWindow` 并用 `!vblank` 门控 `pad`，顶行因此缺少
+  左侧 31 列 pad，首个游戏像素落在 X=0，而其他行都从 X=31 开始，表现为左上
+  一条细线。现 vblank 期间保持 `padWindow` 并继续输出 `pad`；vblank 每行仍
+  恰好产生一个 `outHblank` 上升沿，HandheldTop 的 vblank 分支照常把 X/Y 归零，
+  不会把 vblank 行写进画面。新增第 5 个单测验证「vblank 后首行 pad 与其他行一致」。
+  该症状的具体形态仍需真机截图最终确认。
 
 注意：这是 FPGA 逻辑改动，必须重新生成 MD bitstream 并更新 SD 卡核心包后才生效，
 仅重烧固件 UF2 不会改变 FPGA 行为。

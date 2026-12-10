@@ -91,4 +91,60 @@ class MdVideoCenteringSpec extends AnyFreeSpec {
     val (_, pads) = runLine(active = 256, blank = 40, enable = false)
     assert(pads == 0, s"expected no pad when disabled, got $pads")
   }
+
+  // Drive `vblankLines` lines with vblank asserted (hblank still toggles in
+  // real hardware), then `activeLines` normal lines. Returns the pad count
+  // of the first active line, which is what lands at the TOP of the
+  // framebuffer after vblank resets X/Y to zero.
+  private def firstActiveLinePads(vblankLines: Int, active: Int, blank: Int): Int = {
+    var pads = 0
+    simulate(new MdVideoCentering) { dut =>
+      dut.reset.poke(true.B)
+      dut.io.enable.poke(true.B)
+      dut.io.dotclkPulse.poke(false.B)
+      dut.io.hblank.poke(true.B)
+      dut.io.vblank.poke(true.B)
+      dut.io.gamePixel.poke(false.B)
+      dut.clock.step()
+      dut.reset.poke(false.B)
+
+      def driveLine(activePx: Int, blankPx: Int, inVblank: Boolean, count: Boolean): Unit = {
+        for (_ <- 0 until activePx) {
+          dut.io.hblank.poke(false.B)
+          dut.io.vblank.poke(inVblank.B)
+          dut.io.gamePixel.poke((!inVblank).B)
+          dut.io.dotclkPulse.poke(true.B)
+          dut.clock.step()
+          if (count && dut.io.pad.peek().litToBoolean) pads += 1
+          dut.io.gamePixel.poke(false.B)
+          dut.io.dotclkPulse.poke(false.B)
+          dut.clock.step()
+          if (count && dut.io.pad.peek().litToBoolean) pads += 1
+        }
+        for (_ <- 0 until blankPx) {
+          dut.io.hblank.poke(true.B)
+          dut.io.gamePixel.poke(false.B)
+          dut.io.vblank.poke(inVblank.B)
+          dut.io.dotclkPulse.poke(true.B)
+          dut.clock.step()
+          if (count && dut.io.pad.peek().litToBoolean) pads += 1
+          dut.io.dotclkPulse.poke(false.B)
+          dut.clock.step()
+          if (count && dut.io.pad.peek().litToBoolean) pads += 1
+        }
+      }
+
+      for (_ <- 0 until vblankLines) driveLine(256, 40, inVblank = true, count = false)
+      // First active line after vblank: its pads land on the top raster row.
+      driveLine(active, blank, inVblank = false, count = true)
+    }
+    pads
+  }
+
+  "the first line after vblank is padded like any other line (no thin line at top-left)" in {
+    val pads = firstActiveLinePads(vblankLines = 3, active = 256, blank = 40)
+    assert(pads == 31,
+      s"first active line after vblank must have 31 pad columns, got $pads " +
+      "(missing pads shift the top row left and leave a thin line at the top-left)")
+  }
 }

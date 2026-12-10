@@ -61,8 +61,18 @@ class MdVideoCentering extends Module {
   // in the very cycle it is born and HandheldTop would never see a line end.
   // Delaying the window by one DOTCLK costs one pad column (31 instead of 32),
   // which is visually irrelevant, and keeps the one-edge-per-line invariant.
+  //
+  // Do NOT clear padWindow on vblank, and do NOT gate `pad` with !vblank.
+  // The pads emitted during a line's hblank are what fill the LEFT columns of
+  // the NEXT line (HandheldTop resets X to 0 on the hblank edge, then dataEnable
+  // advances X across the pad slots). The top raster row's pads therefore have
+  // to come from the last hblank inside vblank. Gating pads off during vblank
+  // starves row 0 of its left border: the first game pixel lands at X=0 while
+  // every other row starts at X=31, leaving a one-row thin line at the
+  // top-left. Vblank rows still produce exactly one outHblank edge each, so
+  // clearing X/Y in HandheldTop's vblank branch keeps them out of the picture.
   val padWindow = RegInit(false.B)
-  when (leavingHblank || io.vblank) {
+  when (leavingHblank) {
     padWindow := false.B
   } .elsewhen (padEnable && io.hblank && !enteringHblank) {
     padWindow := true.B
@@ -71,12 +81,12 @@ class MdVideoCentering extends Module {
   // Emit exactly narrowPad pad pixels, independent of the previous line's
   // blanking length.
   val padCount = RegInit(0.U(10.W))
-  when (!padWindow || io.vblank) {
+  when (!padWindow) {
     padCount := 0.U
   } .elsewhen (padCount < narrowPad && io.dotclkPulse) {
     padCount := padCount + 1.U
   }
 
-  io.pad := padWindow && !io.vblank && padCount < narrowPad && io.dotclkPulse
+  io.pad := padWindow && padCount < narrowPad && io.dotclkPulse
   io.outHblank := io.hblank && !padWindow
 }

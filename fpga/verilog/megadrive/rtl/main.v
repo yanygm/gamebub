@@ -239,7 +239,11 @@ md_board md_board
 // FM/PSG mix instead of feeding the board's unfiltered raw DAC directly.
 audio_cond sound (
 	.clk(CLK_SYS), .reset(~BOARD_READY), .mute(~BOARD_READY),
-	.lpf_mode(2'd0), .fm_mode(1'b1),
+	// fm_mode=0 selects MOL_2612/MOR_2612, the YM2612 DAC-emulation path.
+	// Channel 6 PCM (used by every music/rhythm game) is only present there:
+	// in the YM3438 path (fm_mode=1) MOL/MOR are gated to the silent value
+	// 9'h100 during fsm_dac_load.  MiSTer's status[11] defaults to 0.
+	.lpf_mode(2'd0), .fm_mode(1'b0),
 	.fm_clk1(fm_clk1), .fm_sel23(fm_sel23),
 	.MOL(fm_l), .MOR(fm_r), .MOL_2612(fm_2612_l), .MOR_2612(fm_2612_r),
 	.PSG(psg), .sms_fm_audio(14'd0), .AUDIO_L(AUDIO_L), .AUDIO_R(AUDIO_R)

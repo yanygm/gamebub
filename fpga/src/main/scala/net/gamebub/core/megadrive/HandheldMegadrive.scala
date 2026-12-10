@@ -423,7 +423,14 @@ class HandheldMegadrive extends Module with Core {
     val pending = RegInit(false.B)
     val address = Reg(UInt(25.W))
     val done = romLineCdc.io.fast.done
-    cartridge.io.rom.ready := !pending || done
+    // During romAbort the CDC's pending is cleared every cycle, so
+    // `!pending || done` would be a *fake* ready: the bridge would advance
+    // romWait and commit the stale `result` register (a line from a prior
+    // address) into the cache under the new tag. Every later access to that
+    // tag then hits poisoned data, the CPU executes garbage and the game
+    // freezes at random. Gate ready off for the whole abort window so the
+    // bridge stays in romIssue and re-issues a clean request after abort.
+    cartridge.io.rom.ready := (!pending || done) && !romAbort
     cartridge.io.rom.dataRead := romLineCdc.io.fast.dataRead
     romLineCdc.io.fast.enable := pending
     romLineCdc.io.fast.address := address
@@ -543,36 +550,36 @@ class HandheldMegadrive extends Module with Core {
 
   // FM and PSG have already passed through the HAL conditioner.
   //
-  // Do NOT mute on every ROM stall: MiSTer's mute is ~clk_en | dma_z80_req
-  // (core download / OSD pause only) and never fires on a normal ROM wait.
-  // Music games stream PCM from ROM and stall on nearly every note, so the
-  // previous stall-based mute chopped the DAC and produced the reported
-  // grainy/silent sound. The conditioner holds its last filtered sample
-  // across a short stall, so leaving the DAC alone is correct.
+  // NEVER mute on cartridge stalls. MiSTer's audio_cond.mute is
+  // (~clk_en | dma_z80_req): clk_en is 0 only during core download and
+  // dma_z80_req only during an OSD pause with Z80 injection -- a normal ROM
+  // wait NEVER mutes audio. Music games stream PCM from ROM and stall on
+  // nearly every note; the previous stall-based mute (including the
+  // 2.4 ms "long stall" variant) chopped the DAC into silence/grain.
+  // The conditioner itself holds its last IIR value across a short stall,
+  // so the correct behaviour is to feed the chain continuously.
   //
-  // Keep a safety mute only for a SUSTAINED stall (a genuine hang, not PCM
-  // streaming): 18 mclk2 cycles of count is ~2.4 ms at 107 MHz, so a normal
-  // SDRAM fetch never reaches it. This retains the old fix's benefit during
-  // a real freeze without touching normal playback.
-  val longStallMd = withClockAndReset(mclk2, resetMd) {
-    val cnt = RegInit(0.U(18.W))
-    when (cartridge.io.stall) {
-      when (!cnt.andR) { cnt := cnt + 1.U }
-    } .otherwise { cnt := 0.U }
-    cnt.andR
-  }
-  val longStallSys = RegNext(RegNext(longStallMd, false.B), false.B)
-  val audioReady = RegNext(core.io.BOARD_READY && !hostReset && !longStallSys, false.B)
-
   // AudioV0's DAC takes one sample per 48 kHz audio frame directly from the
   // bus. The conditioner updates it at the 53.69 MHz system clock, so without
   // resampling its images fold back into the audio band. Use the same chain as
   // the SNES/NES/GB/GBA cores: CIC decimation, FIR anti-alias low-pass, then
-  // Catmull-Rom interpolation to 48 kHz. Mute before the filter so the DC
-  // blocker rides out a sustained-stall mute instead of clicking.
+  // Catmull-Rom interpolation to 48 kHz.
+  //
+  // Only mute while the core is in reset / not focused (hostReset). Even
+  // there we HOLD the last sample rather than inject a 0 step: the chain's
+  // 10 Hz DC blocker has a ~21 ms time constant, so a hard zero would ring
+  // for hundreds of samples when the game starts.
+  val audioReady = RegNext(core.io.BOARD_READY && !hostReset, false.B)
+  val conditionerL = RegNext(core.io.AUDIO_L).asSInt
+  val conditionerR = RegNext(core.io.AUDIO_R).asSInt
+  val holdAudio = RegInit(VecInit(Seq.fill(2)(0.S(16.W))))
+  when (audioReady) {
+    holdAudio(0) := conditionerL
+    holdAudio(1) := conditionerR
+  }
   val audioIn = Wire(Vec(2, SInt(16.W)))
-  audioIn(0) := Mux(audioReady, RegNext(core.io.AUDIO_L).asSInt, 0.S(16.W))
-  audioIn(1) := Mux(audioReady, RegNext(core.io.AUDIO_R).asSInt, 0.S(16.W))
+  audioIn(0) := holdAudio(0)
+  audioIn(1) := holdAudio(1)
   val audioFilter = Module(new AudioFilterChain(
     inputRateHz = ClockSystemHz,
     cicR = (ClockSystemHz.toFloat / (4 * 48000)).ceil.toInt,
