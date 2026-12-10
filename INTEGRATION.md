@@ -61,9 +61,15 @@ MD 核心原基于更早的框架（`InputV0`/`LcdZoomV0` 接口），已适配�
 7. 实机反馈修复（需重新生成 bitstream 与核心包后生效）：
    - 按键：`Button Layout` 改为 2 bit 选择器，默认把 MD 的 A/B 映射到左右相邻的
      两个面键；同时保留镜像、旧式与原始映射，便于按设备丝印选择。
-   - 显示：256 宽游戏的左黑边改为在行消隐尾部输出，不再占用有效游戏像素，
-     避免左小右大；`Disable 256 centering` 改为低有效，旧配置文件中的 0 也会
-     默认开启居中。
+   - 显示：256 宽游戏的左黑边在行消隐期输出，不占用有效游戏像素；
+     `Disable 256 centering` 改为低有效，旧配置文件中的 0 也会默认开启居中。
+     **真机抖动/撕裂与居中无效的根因（第 11 节详述）**：原实现把 `padSlot`
+     （含 `videoPixelValid` 单周期脉冲）直接接到 `io.video.hblank`，使 hblank
+     每个 pad 像素都 0→1→0 一次，HandheldTop 每行看到约 32 次“行结束”，
+     8 位 `framebufferY` 溢出、像素写到随机行（抖动/撕裂），且 X 在每个 pad
+     后被清零（居中无效）。现抽出 `MdVideoCentering.scala`，用稳定的
+     `padWindow` 电平屏蔽 hblank，保证每行恰好一个上升沿；pad 像素用独立
+     计数器精确输出。新增 4 个单测验证该不变量。
    - 音频：核心未就绪/复位时静音，避免 DAC 保持最后一个采样产生持续噪音；
      卡带桥连续 stall 约 2.4 ms 后自动刷新，防止画面卡死。
 8. ROM 兼容性（依据 `/Volumes/Data/EMU/2.0.0-r1测试版/roms/md` 的 350 个游戏实测文件）：
@@ -152,6 +158,37 @@ make package-megadrive package-nes   # SD 卡核心包
 
 固件构建：`cd firmware/handheld && bash build_fusion_pixel_full.sh --release --features=rev4`。
 注意 Fusion Pixel 字体由 `res/fonts/.gitignore` 排除，需先运行 `download_fusion_pixel_font.sh` 获取。
+
+---
+
+## 11. 真机画面抖动/撕裂 + 居中无效的根因与修复（需重新生成 bitstream）
+
+真机反馈两个同时出现的症状：游戏画面抖动撕裂，且此前的 256px 居中修改完全没有效果。
+二者来自同一处 bug（`9c7fd349` 引入）：
+
+- HandheldTop 的帧缓冲写指针只在 hblank 的 **0→1 上升沿**重置 X、递增 Y，
+  且只在 hblank 为低时随 `dataEnable` 递增 X。
+- 原居中代码把 `io.video.hblank := videoHblank && !padSlot`，而 `padSlot`
+  含 `videoPixelValid`（每 DOTCLK 仅 1 周期的窄脉冲）。于是 hblank 在每个 pad
+  像素处 0→1→0 各一次，HandheldTop 每行看到约 32 次行结束：
+  - X 在每个 pad 像素后被清回 0 → 游戏像素仍从列 0 开始，居中无效；
+  - 8 位 `framebufferY` 每行被加 30 多次并反复回绕 → 像素写到随机行，
+    表现为剧烈抖动/撕裂。
+- 修复：新增 `fpga/src/main/scala/net/gamebub/core/megadrive/MdVideoCentering.scala`。
+  用稳定电平 `padWindow` 屏蔽 hblank（从真实行结束边沿之后建立，到核心离开
+  消隐为止），保证每行恰好一个上升沿；用独立计数器 `padCount` 精确输出
+  `narrowPad` 个 pad 像素，不再依赖上一行的消隐长度。`!enteringHblank`
+  门控是必需的：padWindow 与 hblank 同拍更新，去掉它会让上升沿在诞生那一刻
+  被屏蔽，`framebufferY` 不再递增；代价只是 pad 少 1 列（31 vs 32），不可见。
+  320 宽游戏（`narrowPad == 0`）不进入窗口，行为与原始路径一致。
+- 测试：新增 `MdVideoCenteringSpec`（4 个单测），验证 320/256 宽每行恰好一个
+  hblank 上升沿、256 宽的 pad 为 31 列、禁用居中时无 pad，全部通过。
+  `root.compile` 与 rev4 `HandheldMegadrive` elaborate 通过（43 个 SV，含
+  `MdVideoCentering.sv`）。完整套件中 16 个失败均为既有基线
+  （`gameboy.CpuSpec` / `gba.ARM7TDMISpec`），与本次改动无关。
+
+注意：这是 FPGA 逻辑改动，必须重新生成 MD bitstream 并更新 SD 卡核心包后才生效，
+仅重烧固件 UF2 不会改变 FPGA 行为。
 
 ---
 

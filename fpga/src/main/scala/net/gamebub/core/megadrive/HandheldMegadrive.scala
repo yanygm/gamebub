@@ -482,43 +482,15 @@ class HandheldMegadrive extends Module with Core {
   val gamePixel = videoPixelValid && !videoHblank && !videoVblank
 
   // --- Narrow-game centering --------------------------------------------
-  // The framework advances the framebuffer X pointer only on dataEnable while
-  // hblank is low (see HandheldTop: the hblank branch wins over dataEnable),
-  // and resets X at the start of hblank. Emit the left pad during the LAST
-  // slots of hblank and deassert our hblank for those slots, so X advances
-  // across the pad and the game pixels begin at column (320 - width) / 2.
-  // Keeping hblank high during the pad would write every pad pixel to column
-  // 0 and leave the game at column 0, i.e. all the empty space on the right.
-  val lineActiveCount = RegInit(0.U(10.W))
-  val lastLineActive = RegInit(320.U(10.W))
-  val enteringHblank = videoHblank && !RegNext(videoHblank, true.B)
-  val leavingHblank = !videoHblank && RegNext(videoHblank, true.B)
-  when (enteringHblank) {
-    when (lineActiveCount =/= 0.U) { lastLineActive := lineActiveCount }
-    lineActiveCount := 0.U
-  } .elsewhen (gamePixel) {
-    when (lineActiveCount < 1023.U) { lineActiveCount := lineActiveCount + 1.U }
-  }
-  val hblankCount = RegInit(0.U(10.W))
-  val lastHblankCount = RegInit(0.U(10.W))
-  when (enteringHblank) {
-    hblankCount := 0.U
-  } .elsewhen (leavingHblank) {
-    lastHblankCount := hblankCount
-  } .elsewhen (videoHblank && videoPixelValid && hblankCount < 1023.U) {
-    hblankCount := hblankCount + 1.U
-  }
-  val outX = RegInit(0.U(10.W))
-  when (enteringHblank || videoVblank) {
-    outX := 0.U
-  } .elsewhen (videoPixelValid) {
-    when (outX < 1023.U) { outX := outX + 1.U }
-  }
-  val narrowPad = Mux(lastLineActive >= 320.U, 0.U, (320.U - lastLineActive) >> 1)
-  val padInHblank = lastHblankCount > narrowPad &&
-    hblankCount >= (lastHblankCount - narrowPad)
-  val padSlot = centerNarrow && videoHblank && !videoVblank &&
-    videoPixelValid && padInHblank
+  // See MdVideoCentering for the hblank-edge invariant and why the pad must be
+  // a stable window rather than a per-DOTCLK pulse on hblank itself.
+  val centering = Module(new MdVideoCentering)
+  centering.io.enable := centerNarrow
+  centering.io.dotclkPulse := videoPixelValid
+  centering.io.hblank := videoHblank
+  centering.io.vblank := videoVblank
+  centering.io.gamePixel := gamePixel
+  val padSlot = centering.io.pad
 
   // Compare only pixels in the same frame so a changing solid backdrop
   // across frames doesn't look like working tile rendering.
@@ -565,10 +537,8 @@ class HandheldMegadrive extends Module with Core {
   io.video.data.r := Mux(padSlot, 0.U(5.W), videoPixel(14, 10))
   io.video.data.g := Mux(padSlot, 0.U(5.W), videoPixel(9, 5))
   io.video.data.b := Mux(padSlot, 0.U(5.W), videoPixel(4, 0))
-  // Deassert hblank for the padding slots so the framework counts them into
-  // framebufferX. The core's own HBLANK is still high, so no game pixel is
-  // dropped and the hblank edge at line end still resets X/increments Y.
-  io.video.hblank := videoHblank && !padSlot
+  // Stable hblank from the centering module: exactly one rising edge per line.
+  io.video.hblank := centering.io.outHblank
   io.video.vblank := videoVblank
 
   // FM and PSG have already passed through the HAL conditioner.
