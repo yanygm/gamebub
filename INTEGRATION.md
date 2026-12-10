@@ -198,14 +198,26 @@ make package-megadrive package-nes   # SD 卡核心包
   `root.compile` 与 rev4 `HandheldMegadrive` elaborate 通过（含 `MdVideoCentering.sv`）。
   完整套件中 14 个失败均为既有基线
   （`gba.ARM7TDMISpec` 13 个 + `SaveStateProgramLoaderSpec` 1 个），与本次改动无关。
-- **左上细线（真机反馈「居中了但左上有条细线」）**：顶行光栅的 pad 实际来自
-  vblank 内最后一个 hblank（HandheldTop 在 hblank 边沿把 X 清零、Y 递增）。
-  原实现在 vblank 期间清 `padWindow` 并用 `!vblank` 门控 `pad`，顶行因此缺少
-  左侧 31 列 pad，首个游戏像素落在 X=0，而其他行都从 X=31 开始，表现为左上
-  一条细线。现 vblank 期间保持 `padWindow` 并继续输出 `pad`；vblank 每行仍
-  恰好产生一个 `outHblank` 上升沿，HandheldTop 的 vblank 分支照常把 X/Y 归零，
-  不会把 vblank 行写进画面。新增第 5 个单测验证「vblank 后首行 pad 与其他行一致」。
-  该症状的具体形态仍需真机截图最终确认。
+- **第一行不居中 / 左上细线（真机反馈「居中了但左上有条细线」、进一步确认是
+  「第一行像素不居中」）**：顶行光栅的 pad 来自 vblank 内最后一个 hblank
+  （HandheldTop 在 hblank 边沿把 X 清零、Y 递增）。经历两轮修复才定位到真正的根因：
+  1. 第一轮：原实现在 vblank 期间清 `padWindow` 并用 `!vblank` 门控 `pad`，顶行
+     缺少左侧 pad。改为 vblank 期间保持 `padWindow` 并输出 `pad`，新增第 5 个单测。
+  2. **第一轮无效**：波形仿真证实——`HandheldTop` 的 vblank 分支在 vblank 期间
+     **每拍把 `framebufferX` 钉死为 0**，所以 vblank 内输出的 pad 全被写到
+     第 0 列，X 根本推不进去。顶行首个游戏像素仍落在 X=0，而其他行从 X=31
+     开始，表现为「第一行不居中 / 左上细线」，与真机反馈完全吻合。
+  3. 第二轮（最终修复）：修改通用框架 `HandheldTop.scala` 的 vblank 分支——
+     **Y 仍钉死为 0**（保证 vblank 行不进画面、帧从顶部开始），但不再钉死 X：
+     改为在 vblank 内的 hblank 边沿把 X 归零、随后让 `dataEnable` 推进 X，
+     与可见行完全一致。其他核心在 vblank 期间 `dataEnable` 均为 0（SNES 的
+     `padPixel` 只在 bottom/top 填充态输出、vsync 态拉高 vblank 但不输出像素；
+     NES 显式排除 vblank；GBA/Gameboy 的 `ppu.valid` 在 vblank 为 0），因此 X
+     保持 0，行为不变。
+- 验证：新增 `MdFramebufferCenteringSpec`（2 个波形单测），把 `MdVideoCentering`
+  与 `HandheldTop` 帧缓冲写指针模型连起来仿真：baseline 复现「顶行 X 与稳态行
+  不同」，修复后「顶行与稳态行 X 一致、Y 仍对齐」。这是纯 FPGA 逻辑改动，必须
+  重新生成 MD bitstream 与 SD 卡核心包后才生效，仅重烧固件 UF2 不会改变行为。
 
 注意：这是 FPGA 逻辑改动，必须重新生成 MD bitstream 并更新 SD 卡核心包后才生效，
 仅重烧固件 UF2 不会改变 FPGA 行为。

@@ -69,8 +69,11 @@ class MdVideoCentering extends Module {
   // to come from the last hblank inside vblank. Gating pads off during vblank
   // starves row 0 of its left border: the first game pixel lands at X=0 while
   // every other row starts at X=31, leaving a one-row thin line at the
-  // top-left. Vblank rows still produce exactly one outHblank edge each, so
-  // clearing X/Y in HandheldTop's vblank branch keeps them out of the picture.
+  // top-left. For those vblank pads to land correctly, HandheldTop's vblank
+  // branch must NOT pin framebufferX to 0 every cycle: it now holds Y at 0
+  // but rewinds X only on the hblank edge and lets dataEnable advance it,
+  // exactly as on visible lines. Cores that emit no pixels in vblank keep
+  // X=0 and are unaffected.
   val padWindow = RegInit(false.B)
   when (leavingHblank) {
     padWindow := false.B

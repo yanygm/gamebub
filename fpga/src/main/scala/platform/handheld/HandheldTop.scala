@@ -1140,9 +1140,22 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
     }
 
     when (coreVideo.vblank) {
-      // Frame ended
-      framebufferX := 0.U
+      // Frame ended. Y is pinned to 0 so the next frame starts at the top.
       framebufferY := 0.U
+      // Do NOT pin X here. A core may emit pad columns (dataEnable, blank
+      // pixel) during the final hblank of vblank to indent the FIRST visible
+      // line -- e.g. MegaDrive's 256px-in-320px centering. Pinning X to 0 on
+      // every vblank cycle collapsed all those pad columns onto column 0, so
+      // only the top raster row came out uncentered (a thin shifted line).
+      // Rewind X on each hblank edge inside vblank and let dataEnable advance
+      // it, exactly as on visible lines. Cores that emit no pixels during
+      // vblank keep X=0 (they have no dataEnable here), so their behaviour is
+      // unchanged.
+      when (hblankEdge) {
+        framebufferX := 0.U
+      } .elsewhen (coreVideo.dataEnable) {
+        framebufferX := framebufferX + 1.U
+      }
     } .elsewhen (coreVideo.hblank) {
       // Line ended
       when (hblankEdge) {
