@@ -60,8 +60,15 @@ impl Directory {
         if optional {
             list.push("", false)?;
         }
+        let mut first_error = None;
         for entry in path.read_dir()? {
-            let entry = entry?;
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                    continue;
+                }
+            };
             let filename = entry.file_name();
             let Some(name) = filename.to_str() else {
                 continue;
@@ -69,9 +76,21 @@ impl Directory {
             if name.starts_with('.') {
                 continue;
             }
-            let kind = entry.file_type()?;
+            // Match the core browser: don't depend on FAT dirent.d_type.
+            let kind = match entry.metadata() {
+                Ok(meta) => meta.file_type(),
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                    continue;
+                }
+            };
             if kind.is_dir() || (kind.is_file() && accepts(name)) {
                 list.push(name, kind.is_dir())?;
+            }
+        }
+        if list.len() == usize::from(optional) {
+            if let Some(error) = first_error {
+                return Err(error);
             }
         }
         let names = &list.names;
