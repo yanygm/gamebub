@@ -26,7 +26,7 @@
          let x = Fixed::from_fraction(src_x.0, delta.0);
          let off_x = Fixed::<i32, 8>(-x.0 & 0xff);
          let width = (Fixed::from_integer(bitmap_glyph.width as i32 - 1) - off_x) / delta + 1;
-+        // The Game Bub full-Fusion-Pixel build stores binary alpha maps at one bit per
++        // The Game Bub full-WQY build stores binary alpha maps at one bit per
 +        // pixel. Keep the flash-backed data packed while rendering so drawing text does
 +        // not allocate one buffer per glyph occurrence.
 +        let pixel_count = bitmap_glyph.width as usize * bitmap_glyph.height as usize;

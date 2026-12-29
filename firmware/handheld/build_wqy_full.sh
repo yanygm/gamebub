@@ -3,7 +3,7 @@ set -euo pipefail
 
 project_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$project_dir"
-bash "$project_dir/download_fusion_pixel_font.sh"
+test -s "$project_dir/res/fonts/wqy12.ttf"
 
 cargo_home="${CARGO_HOME:-${HOME:?}/.cargo}"
 if [[ ! -d "$cargo_home/registry/src" ]] || ! compgen -G "$cargo_home/registry/src/*/i-slint-core-1.12.1" >/dev/null; then
@@ -16,14 +16,14 @@ if [[ -z "$core_source" ]]; then
     exit 1
 fi
 
-patched_core="$project_dir/target/fusion-pixel-packed/i-slint-core-1.12.1"
+patched_core="$project_dir/target/wqy-packed/i-slint-core-1.12.1"
 mkdir -p "$patched_core"
 cp -R "$core_source/." "$patched_core/"
 
 # esp-idf-sys invokes `cargo metadata --locked` from its build script. Cargo does
 # not propagate command-line --config values to that nested Cargo invocation, so
 # put the Slint patch in an isolated CARGO_HOME that both Cargo processes see.
-packed_cargo_home="$project_dir/target/fusion-pixel-packed/cargo-home"
+packed_cargo_home="$project_dir/target/wqy-packed/cargo-home"
 mkdir -p "$packed_cargo_home"
 for cache_dir in git registry; do
     if [[ -d "$cargo_home/$cache_dir" && ! -e "$packed_cargo_home/$cache_dir" ]]; then
@@ -48,4 +48,4 @@ if [[ "$#" -eq 0 ]]; then
     set -- --release --features=rev4
 fi
 
-CARGO_HOME="$packed_cargo_home" GAMEBUB_PACK_FUSION_PIXEL=1 cargo build "$@"
+CARGO_HOME="$packed_cargo_home" GAMEBUB_PACK_WQY=1 cargo build "$@"

@@ -3,47 +3,47 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-const PACKED_FONT_ENV: &str = "GAMEBUB_PACK_FUSION_PIXEL";
+const PACKED_FONT_ENV: &str = "GAMEBUB_PACK_WQY";
 
-fn strip_fusion_pixel_coverage_text() {
+fn strip_wqy_coverage_text() {
     let generated_path = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("main.rs");
     let mut generated =
         fs::read_to_string(&generated_path).expect("read generated Slint Rust code");
 
-    // The hidden Text in fusion_pixel_full_coverage.slint is only an input to Slint's
+    // The hidden Text in wqy_full_coverage.slint is only an input to Slint's
     // compile-time glyph collector. Once the bitmap font has been generated, retaining
-    // that 36,558-code-point string would waste flash and allocate it at UI start-up.
+    // that 30,161-code-point string would waste flash and allocate it at UI start-up.
     let coverage_prefix =
         "sp :: SharedString :: from (\" !\\\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     let value_start = generated
         .find(coverage_prefix)
-        .expect("Fusion Pixel coverage text not found")
+        .expect("WenQuanYi coverage text not found")
         + "sp :: SharedString :: from (".len();
     let value_end = generated[value_start..]
         .find("\")) as sp :: SharedString")
         .map(|offset| value_start + offset + 1)
-        .expect("Fusion Pixel coverage text terminator not found");
+        .expect("WenQuanYi coverage text terminator not found");
     let removed_bytes = value_end - value_start;
     assert!(
-        removed_bytes > 100_000,
-        "Fusion Pixel coverage text was unexpectedly short"
+        removed_bytes > 65_000,
+        "WenQuanYi coverage text was unexpectedly short"
     );
     generated.replace_range(value_start..value_end, "\"\"");
-    fs::write(&generated_path, generated).expect("strip generated Fusion Pixel coverage text");
+    fs::write(&generated_path, generated).expect("strip generated WenQuanYi coverage text");
     println!("cargo:warning=stripped {removed_bytes} bytes of compile-only font coverage text");
 }
 
-fn pack_fusion_pixel_bitmaps() {
+fn pack_wqy_bitmaps() {
     let generated_path = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("main.rs");
     let generated = fs::read_to_string(&generated_path).expect("read generated Slint Rust code");
 
-    let family_marker = "Fusion Pixel 12px Prop zh_hans";
+    let family_marker = "WenQuanYi Bitmap Song 12px";
     let family_offset = generated
         .rfind(family_marker)
-        .expect("Fusion Pixel resource not generated");
+        .expect("WenQuanYi resource not generated");
     let resource_offset = generated[..family_offset]
         .rfind("static SLINT_EMBEDDED_RESOURCE_")
-        .expect("Fusion Pixel resource declaration not found");
+        .expect("WenQuanYi resource declaration not found");
     let (prefix, font_resource) = generated.split_at(resource_offset);
 
     let data_array = Regex::new(r"(?s)static DATA : \[u8 ;\s*(\d+)usize\] = \[(.*?)\] ;").unwrap();
@@ -63,10 +63,8 @@ fn pack_fusion_pixel_bitmaps() {
             declared_len,
             "unexpected Slint glyph array length"
         );
-        assert!(
-            pixels.iter().all(|pixel| matches!(pixel, 0 | 255)),
-            "Fusion Pixel raster contains a non-binary alpha value"
-        );
+        // Quantize fractional edge coverage before packing the monochrome atlas.
+        let pixels: Vec<u8> = pixels.into_iter().map(|v| if v >= 128 { 255 } else { 0 }).collect();
 
         let mut packed = vec![0u8; pixels.len().div_ceil(8)];
         for (index, pixel) in pixels.iter().enumerate() {
@@ -80,7 +78,7 @@ fn pack_fusion_pixel_bitmaps() {
             } else {
                 0
             };
-            assert_eq!(unpacked, *pixel, "Fusion Pixel bit-pack round-trip failed");
+            assert_eq!(unpacked, *pixel, "WenQuanYi bit-pack round-trip failed");
         }
 
         glyph_count += 1;
@@ -98,15 +96,12 @@ fn pack_fusion_pixel_bitmaps() {
         )
     });
 
-    assert_eq!(glyph_count, 36_558, "unexpected Fusion Pixel glyph count");
-    assert_eq!(
-        unpacked_bytes, 4_202_706,
-        "unexpected Fusion Pixel bitmap size"
-    );
+    assert_eq!(glyph_count, 30_162, "unexpected WenQuanYi glyph count");
+    assert!(packed_bytes > 0 && packed_bytes < unpacked_bytes);
     fs::write(&generated_path, format!("{prefix}{packed_resource}"))
         .expect("write bit-packed Slint Rust code");
     println!(
-        "cargo:warning=bit-packed Fusion Pixel: {glyph_count} glyphs, {unpacked_bytes} -> {packed_bytes} bytes"
+        "cargo:warning=bit-packed WenQuanYi: {glyph_count} glyphs, {unpacked_bytes} -> {packed_bytes} bytes"
     );
 }
 
@@ -129,10 +124,10 @@ fn main() {
     )
     .unwrap();
 
-    strip_fusion_pixel_coverage_text();
+    strip_wqy_coverage_text();
 
     if std::env::var_os(PACKED_FONT_ENV).is_some() {
-        pack_fusion_pixel_bitmaps();
+        pack_wqy_bitmaps();
     }
 
     // Get git commit hash

@@ -10,7 +10,7 @@ import { PowerMenu } from "components/power_menu.slint";
 import { Notification } from "components/notification.slint";
 import { SetupScreen } from "screens/setup.slint";
 import { CoresScreen } from "screens/cores/cores.slint";
-import { FusionPixelFullCoverage } from "fusion_pixel_full_coverage.slint";
+import { WqyFullCoverage } from "wqy_full_coverage.slint";
 
 export { ScreenId, Backend }
 export component MainWindow inherits Window {
@@ -39,10 +39,10 @@ export component MainWindow inherits Window {
     }
 
     background: Global.ui-transparent ? transparent : Palette.background;
-    default-font-family: "Fusion Pixel 12px Prop zh_hans";
+    default-font-family: "WenQuanYi Bitmap Song 12px";
     default-font-size: 12px;
 
-    FusionPixelFullCoverage {}
+    WqyFullCoverage {}
 
     init => {
         Global.window-height = root.height;
