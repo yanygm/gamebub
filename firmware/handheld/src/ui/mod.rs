@@ -70,6 +70,7 @@ pub enum Message {
     EnterGame,
     /// Returned from a core back to boot UI
     ExitGame { to_main_menu: bool },
+    ReopenFiles(String),
     /// Internal input state changed
     InputState(input::InputState),
     /// Show a notification
@@ -161,6 +162,7 @@ pub struct UI {
     idle_timeout: Option<Duration>,
     is_dimmed: Rc<Cell<bool>>,
     home_pressed: bool,
+    game_home_since: Option<Instant>,
     home_consumed: bool,
 }
 
@@ -214,6 +216,7 @@ impl UI {
             idle_timeout: None,
             is_dimmed: Rc::new(Cell::new(false)),
             home_pressed: false,
+            game_home_since: None,
             home_consumed: false,
         });
         ui.reset_idle_timer();
@@ -266,6 +269,7 @@ impl UI {
         match event {
             ButtonEvent::Pressed(Button::Home, repeat) => {
                 if !repeat {
+                    self.game_home_since = self.root.get_playing().then(Instant::now);
                     self.home_pressed = true;
                     self.home_consumed = false;
                 }
@@ -273,7 +277,15 @@ impl UI {
             }
             ButtonEvent::Released(Button::Home) => {
                 self.home_pressed = false;
+                let started = self.game_home_since.take();
                 if std::mem::take(&mut self.home_consumed) {
+                    return;
+                }
+                if started.is_some_and(|t| t.elapsed() >= Duration::from_millis(1500))
+                    && self.root.get_playing()
+                {
+                    self.root.global::<slint::Backend>().set_core_is_loading(true);
+                    worker::send(worker::Message::ExitToFiles);
                     return;
                 }
             }
@@ -407,7 +419,15 @@ impl UI {
                     .set_core_is_loading(false);
                 self.root.invoke_set_screen(slint::ScreenId::Game);
             }
+            Message::ReopenFiles(id) => {
+                let backend = self.root.global::<slint::Backend>();
+                backend.set_reopen_core(id.into());
+                backend.set_core_file_select_is_loading(true);
+                self.root.invoke_set_screen(slint::ScreenId::Cores);
+                backend.set_core_is_loading(false);
+            }
             Message::ExitGame { to_main_menu } => {
+                self.root.global::<slint::Backend>().set_core_is_loading(false);
                 if to_main_menu {
                     self.root.invoke_set_screen(slint::ScreenId::MainMenu);
                 } else {

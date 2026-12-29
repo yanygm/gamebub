@@ -26,6 +26,8 @@ export component MainWindow inherits Window {
         }
     }
 
+    out property <bool> playing: Global.current-screen == ScreenId.Game && !Global.ui-status-bar && !Global.power-menu-open && !Backend.core-is-loading;
+
     public function set-screen(screen: ScreenId) {
         if (Global.power-menu-open) {
             Global.power-menu-open = false;

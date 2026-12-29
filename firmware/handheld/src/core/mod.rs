@@ -205,6 +205,20 @@ impl CoreManager {
         self.reset_state();
     }
 
+    pub fn exit_to_files(&mut self) {
+        if self.stage != Stage::Running {
+            return;
+        }
+        // Never auto-run a cartridge or a core without a file picker.
+        let picker = self.core_info.as_ref()
+            .filter(|core| !self.run_cartridge && core.files.iter().any(|f| f.user_selected))
+            .map(|core| core.id.as_str().to_owned());
+        self.exit_core(picker.is_none());
+        if let Some(id) = picker {
+            ui::send(ui::Message::ReopenFiles(id));
+        }
+    }
+
     pub fn exit_core(&mut self, notify_ui: bool) {
         let was_cartridge = self.run_cartridge;
         if self.stage == Stage::Running {

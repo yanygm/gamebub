@@ -19,7 +19,12 @@ export component CoresScreen inherits ScreenBase {
         if Backend.core-list.length == 0 {
             Backend.core-list-fetch();
         }
-        if (Backend.core-error.is-empty) {
+        if (!Backend.reopen-core.is-empty) {
+            // Start selection only after this screen has cleared the previous list.
+            Backend.core-subscreen = CoreSubscreen.FileSelect;
+            Backend.core-run(Backend.reopen-core);
+            Backend.reopen-core = "";
+        } else if (Backend.core-error.is-empty) {
             Backend.core-subscreen = CoreSubscreen.List;
         } else {
             Backend.core-subscreen = CoreSubscreen.Error;

@@ -45,6 +45,7 @@ pub enum Message {
     RunCore(String),
     /// Exit the current core (or cancel loading)
     ExitCore,
+    ExitToFiles,
     /// Reset the current core
     ResetCore,
     /// A file was selected for the core (could be a directory).
@@ -164,6 +165,7 @@ fn dispatch(message: Message) {
         Message::FetchCoreList => CoreManager::lock().list_cores(),
         Message::RunCore(id) => CoreManager::lock().run_core(&id, false),
         Message::ExitCore => CoreManager::lock().exit_core(true),
+        Message::ExitToFiles => CoreManager::lock().exit_to_files(),
         Message::ResetCore => CoreManager::lock().reset_core(),
         Message::CoreFileSelected(file) => CoreManager::lock().handle_file_selected(file),
         Message::CoreFileCancelled => CoreManager::lock().cancel_file_select(),
