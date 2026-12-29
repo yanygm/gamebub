@@ -35,6 +35,14 @@ use self::{slint::Argb1555, slint::MinimalSoftwareWindow, state::UiState};
 const SETUP_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 const DIM_BRIGHTNESS: f32 = 0.10;
 
+fn home_progress(elapsed: Duration) -> i32 {
+    match elapsed.as_millis() {
+        0..=299 => 0,
+        ms @ 300..=1499 => 1 + ((ms - 300) * 99 / 1200) as i32,
+        _ => 100,
+    }
+}
+
 fn active_idle_timeout() -> Option<Duration> {
     if kvs::keys::SETUP_STAGE.get().unwrap_or_default() == 0 {
         return Some(SETUP_IDLE_TIMEOUT);
@@ -265,6 +273,28 @@ impl UI {
         }
     }
 
+    fn update_home_hold(&mut self) {
+        let Some(start) = self.game_home_since else { return };
+        let backend = self.root.global::<slint::Backend>();
+        if self.home_consumed || !self.root.get_playing() {
+            self.game_home_since = None;
+            self.home_consumed = true;
+            backend.set_home_progress(0);
+            return;
+        }
+        let progress = home_progress(start.elapsed());
+        if progress != backend.get_home_progress() {
+            backend.set_home_progress(progress);
+        }
+        if progress == 100 {
+            // Consume the eventual release, even if the picker has already opened.
+            self.game_home_since = None;
+            self.home_consumed = true;
+            backend.set_core_is_loading(true);
+            worker::send(worker::Message::ExitToFiles);
+        }
+    }
+
     fn handle_button_event(&mut self, event: ButtonEvent) {
         match event {
             ButtonEvent::Pressed(Button::Home, repeat) => {
@@ -276,16 +306,15 @@ impl UI {
                 return;
             }
             ButtonEvent::Released(Button::Home) => {
+                self.update_home_hold();
                 self.home_pressed = false;
-                let started = self.game_home_since.take();
+                self.game_home_since = None;
                 if std::mem::take(&mut self.home_consumed) {
                     return;
                 }
-                if started.is_some_and(|t| t.elapsed() >= Duration::from_millis(1500))
-                    && self.root.get_playing()
-                {
-                    self.root.global::<slint::Backend>().set_core_is_loading(true);
-                    worker::send(worker::Message::ExitToFiles);
+                let backend = self.root.global::<slint::Backend>();
+                if backend.get_home_progress() > 0 {
+                    backend.set_home_progress(0);
                     return;
                 }
             }
@@ -340,6 +369,7 @@ impl UI {
             }
 
             ::slint::platform::update_timers_and_animations();
+            self.update_home_hold();
 
             // Render UI if needed.
             self.window.draw_if_needed(|renderer| {
@@ -371,7 +401,12 @@ impl UI {
 
             // Sleep until the next animation, timer, or event.
             if !self.window.has_active_animations() {
-                match ::slint::platform::duration_until_next_timer_update() {
+                let mut timeout = ::slint::platform::duration_until_next_timer_update();
+                if self.game_home_since.is_some() {
+                    let tick = Duration::from_millis(33);
+                    timeout = Some(timeout.unwrap_or(tick).min(tick));
+                }
+                match timeout {
                     Some(duration) => {
                         pending_message = self.message_queue.recv_timeout(duration).ok();
                     }
@@ -421,12 +456,14 @@ impl UI {
             }
             Message::ReopenFiles(id) => {
                 let backend = self.root.global::<slint::Backend>();
+                backend.set_home_progress(0);
                 backend.set_reopen_core(id.into());
                 backend.set_core_file_select_is_loading(true);
                 self.root.invoke_set_screen(slint::ScreenId::Cores);
                 backend.set_core_is_loading(false);
             }
             Message::ExitGame { to_main_menu } => {
+                self.root.global::<slint::Backend>().set_home_progress(0);
                 self.root.global::<slint::Backend>().set_core_is_loading(false);
                 if to_main_menu {
                     self.root.invoke_set_screen(slint::ScreenId::MainMenu);

@@ -209,7 +209,35 @@ export component GameScreen inherits ScreenBase {
             }
         }
 
-        if Backend.core-is-loading:  Rectangle {
+        if Backend.home-progress > 0: Rectangle {
+            width: 164px;
+            height: 30px;
+            x: (parent.width - self.width) / 2;
+            y: parent.height - self.height - 10px;
+            background: white;
+            border-width: 1px;
+            border-color: black;
+            Text {
+                y: 4px;
+                height: 14px;
+                width: parent.width;
+                horizontal-alignment: center;
+                text: Backend.home-progress == 100 ? "正在退出..." : "长按退出 · 松开取消";
+                color: black;
+            }
+            Rectangle {
+                x: 7px; y: 21px; width: 150px; height: 4px;
+                background: #ccc;
+                Rectangle {
+                    x: 0px;
+                    width: parent.width * Backend.home-progress / 100;
+                    height: parent.height;
+                    background: black;
+                }
+            }
+        }
+
+        if Backend.core-is-loading && Backend.home-progress == 0: Rectangle {
             background: #FFF;
             border-color: black;
             border-width: 1px;
