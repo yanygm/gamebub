@@ -58,6 +58,7 @@ export component CoreFileSelect {
 
                 list := FileListView {
                     model: Backend.core-file-select-list;
+                    initial-index: Backend.core-file-select-index;
                     wrap: true;
                     disabled: Backend.core-file-select-is-loading || has-error;
                     on-item-selected(i) => {

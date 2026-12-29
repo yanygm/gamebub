@@ -2,7 +2,6 @@ use std::{
     cell::RefCell,
     path::{Path, PathBuf},
     rc::Rc,
-    time::Duration,
 };
 
 use super::super::slint::Backend;
@@ -20,18 +19,23 @@ use super::UiState;
 pub const BASE_DIR: &str = "/sdcard/";
 
 struct FileListModel {
-    data: crate::core::directory::Directory,
+    data: RefCell<crate::core::directory::Directory>,
 }
 
 impl Model for FileListModel {
     type Data = crate::ui::slint::FileListEntry;
 
     fn row_count(&self) -> usize {
-        self.data.len()
+        self.data.borrow().len()
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
     }
 
     fn row_data(&self, row: usize) -> Option<Self::Data> {
-        let (name, is_dir) = self.data.get(row)?;
+        let data = self.data.borrow();
+        let (name, is_dir) = data.get(row)?;
 
         if name.is_empty() {
             return Some(crate::ui::slint::FileListEntry {
@@ -167,25 +171,11 @@ impl UiState {
 
         let root = self.root.unwrap();
         let backend = root.global::<Backend>();
-        let files = ModelRc::new(FileListModel { data: files });
+        let index = if files.len() == 0 { -1 } else { selected as i32 };
+        let files = ModelRc::new(FileListModel { data: RefCell::new(files) });
         backend.set_core_file_select_list(files);
-
-        {
-            // Defer setting the index and unsetting loading, because
-            // the FileListView component can't handle shifting view to
-            // a newly selected element until the first time it renders.
-            let root = self.root.clone();
-            self.core_file_select_timer.start(
-                slint::TimerMode::SingleShot,
-                Duration::from_millis(1),
-                move || {
-                    let root = root.unwrap();
-                    let backend = root.global::<Backend>();
-                    backend.set_core_file_select_index(selected as i32);
-                    backend.set_core_file_select_is_loading(false);
-                },
-            );
-        }
+        backend.set_core_file_select_index(index);
+        backend.set_core_file_select_is_loading(false);
     }
 
     pub fn cores_file_select_update_path(&self) {
@@ -206,27 +196,40 @@ impl UiState {
     }
 
     pub fn cores_handle_file_select_selected(&mut self, path: PathBuf, filename: &str) {
+        let root = self.root.unwrap();
+        let backend = root.global::<Backend>();
+        if backend.get_core_file_select_is_loading() {
+            return;
+        }
         if filename == ".." {
             if self.core_file_select_directory == Path::new(BASE_DIR) {
-                log::warn!("No parent directory");
                 return;
             }
-
-            // Highlight the directory we're just leaving.
-            self.core_file_select_filename = self
-                .core_file_select_directory
-                .file_name()
-                .unwrap()
-                .to_str()
-                .unwrap()
-                .to_string();
+            let Some(name) = self.core_file_select_directory.file_name().and_then(|s| s.to_str()) else {
+                return;
+            };
+            self.core_file_select_filename = name.to_owned();
+        }
+        // Slint and the selection callback can still hold clones of the old model.
+        // Release its name pool before the worker starts allocating the next index.
+        backend.set_core_file_select_is_loading(true);
+        let entering_dir = filename != ".." && !filename.is_empty() && path.is_dir();
+        if filename == ".." || entering_dir {
+            let previous = backend.get_core_file_select_list();
+            backend.set_core_file_select_list(ModelRc::default());
+            backend.set_core_file_select_index(-1);
+            if let Some(model) = previous.as_any().downcast_ref::<FileListModel>() {
+                drop(model.data.take());
+            }
+        }
+        if filename == ".." {
             self.core_file_select_directory.pop();
             worker::send(worker::Message::CoreFileSelected(
                 self.core_file_select_directory.clone(),
             ));
         } else if filename.is_empty() {
             worker::send(worker::Message::CoreFileSelected(PathBuf::new()));
-        } else if path.is_dir() {
+        } else if entering_dir {
             log::info!("Entering subdirectory {}", filename);
             self.core_file_select_filename.clear();
             self.core_file_select_directory.push(filename);
@@ -237,10 +240,6 @@ impl UiState {
             worker::send(worker::Message::CoreFileSelected(path));
         }
 
-        self.root
-            .unwrap()
-            .global::<Backend>()
-            .set_core_file_select_is_loading(true);
         self.cores_file_select_update_path();
     }
 

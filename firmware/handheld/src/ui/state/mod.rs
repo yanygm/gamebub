@@ -41,7 +41,6 @@ pub struct UiState {
     settings: settings::SettingsState,
     core_file_select_directory: PathBuf,
     core_file_select_filename: String,
-    core_file_select_timer: Timer,
 }
 
 static UI_STATE: StaticCell<RefCell<UiState>> = StaticCell::new();
@@ -59,7 +58,6 @@ impl UiState {
                 settings: settings::SettingsState::default(),
                 core_file_select_directory: PathBuf::new(),
                 core_file_select_filename: String::new(),
-                core_file_select_timer: Timer::default(),
             })
         });
         state.borrow_mut().setup(state, device);

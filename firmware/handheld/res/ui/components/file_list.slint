@@ -80,7 +80,12 @@ component FileListViewBase inherits Rectangle {
         }
     }
     changed rows => { set-current-item(current-item); }
-    changed model => { if !has-selection() { first = 0; current-item = -1; } }
+    in property <int> initial-index: 0;
+    changed model => {
+        first = 0;
+        current-item = -1;
+        set-current-item(initial-index);
+    }
     protected function step(delta: int, cycle: bool) {
         if model.length == 0 { return; }
         if !has-selection() {
@@ -99,7 +104,7 @@ component FileListViewBase inherits Rectangle {
     for slot in min(root.rows, root.model.length): FileListItem {
         x: 0px; y: slot * 15px;
         width: root.width; height: 15px;
-        entry: root.model[root.top + slot];
+        entry: root.top + slot < root.model.length ? root.model[root.top + slot] : { name: "", icon: FileIcon.blank };
         is-selected: root.top + slot == root.current-item;
     }
 }

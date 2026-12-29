@@ -88,7 +88,38 @@
  pub(super) enum TextureDataContainer {
 --- a/software_renderer/scene.rs
 +++ b/software_renderer/scene.rs
-@@ -288,11 +288,17 @@
+@@ -17,4 +17,29 @@
++// Bound each allocation even when a full screen of glyphs is redrawn.
++#[derive(Default)]
++pub struct TexturePages {
++    pages: Vec<Vec<SceneTexture<'static>>>,
++    count: usize,
++}
++impl TexturePages {
++    const N: usize = 64;
++    pub fn len(&self) -> usize { self.count }
++    pub fn push(&mut self, value: SceneTexture<'static>) {
++        let page = self.count / Self::N;
++        if page == self.pages.len() {
++            self.pages.push(Vec::with_capacity(Self::N));
++        }
++        self.pages[page].push(value);
++        self.count += 1;
++    }
++}
++impl core::ops::Index<usize> for TexturePages {
++    type Output = SceneTexture<'static>;
++    fn index(&self, i: usize) -> &Self::Output {
++        &self.pages[i / Self::N][i % Self::N]
++    }
++}
++
+ #[derive(Default)]
+ pub struct SceneVectors {
+-    pub textures: Vec<SceneTexture<'static>>,
++    pub textures: TexturePages,
+     pub rounded_rectangles: Vec<RoundedRectangle>,
+@@ -288,11 +313,17 @@
      /// number of pixels between two lines in the source
      pub pixel_stride: u16,
 
