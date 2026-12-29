@@ -123,5 +123,22 @@ fn main() -> anyhow::Result<()> {
     // Use a different stack frame so the main thread doesn't waste
     // stack on initialization locals while the UI runs.
     let ui = init()?;
+    // Report the reset reason seen by ESP-IDF without writing to flash or SD.
+    let reason = unsafe { esp_idf_svc::sys::esp_reset_reason() };
+    let label = match reason {
+        1 => "上电",
+        3 => "软件复位",
+        4 => "程序异常",
+        5 => "中断看门狗",
+        6 => "任务看门狗",
+        7 => "看门狗",
+        9 => "欠压",
+        14 => "电源波动",
+        15 => "CPU 锁死",
+        _ => "其他",
+    };
+    ui::send(ui::Message::Notification(ui::Notification::new_long(
+        format!("复位原因 {reason}：{label}"),
+    )));
     ui.run();
 }
