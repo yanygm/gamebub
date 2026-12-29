@@ -4,9 +4,7 @@ use crate::ui;
 
 use super::{CoreManager, Stage, DIR_SDCARD};
 
-/// Maximum number of files to show at once.
-/// TODO: save memory and increase this limit (or avoid altogether)
-const FILE_LIST_MAX: usize = 100;
+use super::directory::Directory;
 
 impl CoreManager {
     pub(super) fn next_file_select(&mut self) {
@@ -106,23 +104,17 @@ impl CoreManager {
             Err(e) => {
                 log::warn!("Error listing directory: {:?}", e);
                 ui::send(ui::Message::CoreFileSelectError(format!(
-                    "Error listing directory:\n{}",
+                    "读取目录失败：\n{}",
                     e,
                 )));
-                Vec::new()
+                Directory::default()
             }
         };
-        let truncated = files.len() >= FILE_LIST_MAX;
         ui::send(ui::Message::CoreFileSelectList(files));
-        if truncated {
-            let message =
-                format!("More than {FILE_LIST_MAX} items in directory:\nsome items will be hidden");
-            ui::send(ui::Message::CoreFileSelectError(message));
-        }
     }
 
     /// Get the list of eligible files for the file select menu at the given directory
-    fn list_core_files(&self, path: &Path) -> std::io::Result<Vec<(String, bool)>> {
+    fn list_core_files(&self, path: &Path) -> std::io::Result<Directory> {
         // Assumes we're in a valid file selection stage.
         let file_index = match (self.stage, self.changing_disc) {
             (Stage::LoadSelectFile(i), _) => i,
@@ -142,40 +134,16 @@ impl CoreManager {
             })
             .collect::<arrayvec::ArrayVec<_, 4>>();
 
-        let mut files = path
-            .read_dir()?
-            .filter_map(|e| {
-                let e = e.ok()?;
-                let name = e.file_name();
-                let name = name.to_str()?;
-                let kind = e.metadata().ok()?.file_type();
-                if name.starts_with(".") {
-                    return None;
-                }
-                if kind.is_file() && !extensions.iter().any(|&e| name.ends_with(e.as_str())) {
-                    return None;
-                }
-
-                Some((name.to_string(), kind))
-            })
-            .take(FILE_LIST_MAX)
-            .collect::<Vec<_>>();
-        files.sort_unstable_by(|f1, f2| {
-            // 1) Directories first
-            let directory_order = f1.1.is_file().cmp(&f2.1.is_file());
-            // 2) then naturally by filename
-            directory_order.then_with(|| natord::compare_ignore_case(&f1.0, &f2.0))
-        });
-
-        // If this file is optional, make a "nope" entry.
-        let no_file = if self.core_info.as_ref().unwrap().files[file_index].optional {
-            Some((String::new(), false))
-        } else {
-            None
-        };
-        let files =
-            std::iter::chain(no_file, files.into_iter().map(|f| (f.0, f.1.is_dir()))).collect();
-        Ok(files)
+        let core = self.core_info.as_ref().unwrap();
+        let slot = &core.files[file_index];
+        let allow_smd = core.id.as_str() == "yanygm.MegaDrive" && slot.id == 0;
+        Directory::scan(path, slot.optional, |name| {
+            let matches = |ext: &str| {
+                name.as_bytes()[name.len().saturating_sub(ext.len())..]
+                    .eq_ignore_ascii_case(ext.as_bytes())
+            };
+            (allow_smd && matches(".smd")) || extensions.iter().any(|ext| matches(ext.as_str()))
+        })
     }
 }
 

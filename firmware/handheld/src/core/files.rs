@@ -17,7 +17,7 @@ use crate::{
 };
 
 use super::{
-    command,
+    command, smd,
     CoreError::{self, *},
     CoreFile, CoreManager, Stage, DIR_SETTINGS, NOTIFY_TIMEOUT, PROGRESS_UPDATE_INTERVAL,
     SETUP_TIMEOUT,
@@ -185,7 +185,12 @@ impl CoreManager {
                 .on_before_file_load(info.id, &mut file)
                 .map_err(|e| FailedLoadFile(info.label.to_string(), e))?;
         }
-        let file_size = file.metadata().unwrap().len();
+        let mut file_size = file.metadata().unwrap().len();
+        let is_smd = smd::detect(core.id.as_str(), info.id, &mut file, file_size)
+            .map_err(|e| FailedLoadFile(info.label.to_string(), e.to_string()))?;
+        if is_smd {
+            file_size -= smd::HEADER_SIZE;
+        }
         if let Some(progress) = progress.as_deref_mut() {
             progress.total += file_size;
         }
@@ -211,7 +216,7 @@ impl CoreManager {
         let mut transferred = 0;
         // (length, FNV-1a) of every chunk sent, for the read-back below.
         let mut chunk_sums: Vec<(u32, u32)> = Vec::new();
-        let mut on_chunk_read = |chunk: &[u8]| {
+        let mut send_chunk = |chunk: &[u8]| {
             let transfer_start = Instant::now();
             if info.verify {
                 chunk_sums.push((chunk.len() as u32, fnv1a(chunk)));
@@ -243,6 +248,15 @@ impl CoreManager {
             }
         };
 
+        let mut decoder = is_smd.then(smd::Decoder::default);
+        let mut on_chunk_read = |chunk: &[u8]| {
+            if let Some(decoder) = &mut decoder {
+                decoder.push(chunk, &mut send_chunk);
+            } else {
+                send_chunk(chunk);
+            }
+        };
+
         // Only do background I/O for large files.
         let result = if file_size >= BG_IO_THRESHOLD as u64 {
             crate::util::background_io::iter_chunks(file, scratch, on_chunk_read)
@@ -262,7 +276,14 @@ impl CoreManager {
         };
 
         let read_duration =
-            result.map_err(|_| FailedLoadFile(info.label.to_string(), "I/O error".to_string()))?;
+            result.map_err(|_| FailedLoadFile(info.label.to_string(), "I/O 错误".to_string()))?;
+
+        if is_smd && u64::from(transferred) != file_size {
+            return Err(FailedLoadFile(
+                info.label.to_string(),
+                "SMD 数据不完整".to_string(),
+            ));
+        }
 
         let duration = start_time.elapsed();
         self.run_core_command(
@@ -322,7 +343,7 @@ impl CoreManager {
             if !info.is_some_and(|info| info.read_only) {
                 if let Some(info) = info {
                     file.file.sync_all().map_err(|_| {
-                        FailedSaveFile(info.label.to_string(), "Sync failed".to_string())
+                        FailedSaveFile(info.label.to_string(), "同步失败".to_string())
                     })?;
                 }
                 self.open_on_demand_file = None;
@@ -373,7 +394,7 @@ impl CoreManager {
                 .create(true)
                 .truncate(false)
                 .open(path)
-                .map_err(|_| FailedSaveFile(info.label.to_string(), "Open failed".to_string()))?;
+                .map_err(|_| FailedSaveFile(info.label.to_string(), "打开失败".to_string()))?;
             let old_size = file.metadata().map(|m| m.len()).unwrap_or(u64::MAX);
             let mut scratch = crate::bitstream::SCRATCH.take().expect("scratch buffer");
             let buf = scratch.deref_mut();
@@ -394,7 +415,7 @@ impl CoreManager {
                     .spi_read(max_clock, command, address, data);
                 let write_start = Instant::now();
                 file.write_all(data).map_err(|_| {
-                    FailedSaveFile(info.label.to_string(), "Write failed".to_string())
+                    FailedSaveFile(info.label.to_string(), "写入失败".to_string())
                 })?;
                 write_duration += write_start.elapsed();
                 address += to_read as u32;
@@ -426,7 +447,7 @@ impl CoreManager {
                 .max(file_size as u64);
             if old_size > new_size {
                 file.set_len(new_size).map_err(|_| {
-                    FailedSaveFile(info.label.to_string(), "Truncate failed".to_string())
+                    FailedSaveFile(info.label.to_string(), "截断失败".to_string())
                 })?;
             }
         }

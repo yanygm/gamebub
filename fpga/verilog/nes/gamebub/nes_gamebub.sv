@@ -38,6 +38,7 @@ module nes_gamebub (
 
 	// GameLoader interface (driven by Chisel ROM streamer while core is in reset)
 	input         loader_reset,
+	input  [24:0] loader_file_size,
 	input         loader_downloading,
 	input   [3:0] loader_filetype,   // [0]=bios, [1]=nes, [2]=fds, [3]=nsf
 	input   [7:0] loader_indata,
@@ -49,10 +50,12 @@ module nes_gamebub (
 	output        loader_busy,
 	output        loader_done,
 	output        loader_error,
+	output        loader_cart_header_ok,
 	output [21:0] loader_prg_size,
 	output [21:0] loader_chr_size,
 	output [24:0] loader_extra_size,
 	output [63:0] mapper_flags_out,
+	output [31:0] boot_trace_out,
 	output  [1:0] diskside_out,
 	input   [1:0] max_diskside,
 
@@ -157,13 +160,14 @@ wire        is_nsf = (loader_flags[7:0] == 8'h1F);
 wire  [7:0] loader_input = (loader_busy && !loader_downloading) ? (is_nsf ? nsf_data : 8'h00) : loader_indata;
 
 always @(posedge clk) begin
-	if (loader_done) mapper_flags <= loader_flags;
+	if (loader_done && !loader_error) mapper_flags <= loader_flags;
 end
 assign mapper_flags_out = mapper_flags;
 
-GameLoader loader (
+GameLoader #(.CART_DMA(1'b1)) loader (
 	.clk         (clk),
 	.reset       (loader_reset),
+	.file_size   (loader_file_size),
 	.downloading (loader_downloading),
 	.filetype    ({4'b0000, loader_filetype}),
 	.is_bios     (1'b1), // FDS BIOS is copied directly by the Game Bub host loader
@@ -180,6 +184,7 @@ GameLoader loader (
 	.busy        (loader_busy),
 	.done        (loader_done),
 	.error       (loader_error),
+	.cart_header_ok(loader_cart_header_ok),
 	.prg_size_out(loader_prg_size),
 	.chr_size_out(loader_chr_size),
 	.extra_size_out(loader_extra_size),
@@ -387,6 +392,7 @@ NES nes (
 	.ppu_ce_out            (ppu_ce_out),
 	.cart_ce_out           (cart_ce_out),
 	.cpu_ce_out            (cpu_ce_out),
+	.boot_trace            (boot_trace_out),
 	.savestate_busy_out    (savestate_busy)
 );
 
@@ -433,9 +439,12 @@ endmodule
 // Reads iNES / NES 2.0 / FDS / NSF headers and streams PRG/CHR/Extra/FDS
 // data into the SDRAM address space.
 /////////////////////////////////////////////////////////////////////////
-module GameLoader (
+module GameLoader #(
+	parameter bit CART_DMA = 0
+) (
 	input         clk,
 	input         reset,
+	input  [24:0] file_size,
 	input         downloading,
 	input   [7:0] filetype,
 	input         is_bios,
@@ -452,6 +461,7 @@ module GameLoader (
 	output reg    busy,
 	output reg    done,
 	output reg    error,
+	output reg    cart_header_ok,
 	output [21:0] prg_size_out,
 	output [21:0] chr_size_out,
 	output [24:0] extra_size_out,
@@ -466,21 +476,33 @@ reg  [3:0] ctr;
 reg  [7:0] ines[0:15];
 reg [24:0] bytes_left;
 
-wire [7:0] prgrom = ines[4];
-wire [7:0] chrrom = ines[5];
-wire [3:0] chrram = ines[11][3:0];
-wire has_chr_ram = ~is_nes20 ? (chrrom == 0) : |chrram;
+wire is_nes20 = (ines[7][3:2] == 2'b10);
 
 assign mem_data = (state == S_CLEARRAM || (~copybios && state == S_COPYBIOS)) ? (clearval && ~(state == S_COPYBIOS) ? (mapper == 8'd232 ? 8'h00 : cleardata) : 8'h00) : indata;
 assign mem_write = (((bytes_left != 0) && (state == S_LOADPRG || state == S_LOADCHR || state == S_LOADEXTRA)
-	|| (downloading && (state == S_LOADHEADER || state == S_LOADFDS || state == S_LOADNSFH || state == S_LOADNSFD))) && indata_clk)
+	|| (downloading && ((state == S_LOADHEADER && !type_nes) || state == S_LOADFDS || state == S_LOADNSFH || state == S_LOADNSFD))) && indata_clk)
 	|| ((bytes_left != 0) && ((state == S_CLEARRAM) || (state == S_COPYBIOS) || (state == S_COPYPLAY)) && clearclk == 4'h2);
 
-wire is_nes20 = (ines[7][3:2] == 2'b10);
-wire is_nes20_prg = (is_nes20 && (ines[9][3:0] == 4'hF));
-wire is_nes20_chr = (is_nes20 && (ines[9][7:4] == 4'hF));
+// Decode before narrowing to the Game Bub windows, so oversized headers
+// cannot wrap to a smaller, apparently valid byte count.
+function automatic [25:0] rom_size(input [7:0] lsb, input [3:0] msb, input bit prg);
+	begin
+		if (msb == 4'hF) begin
+			if (lsb[7:2] >= 22) rom_size = 26'h3FFFFFF;
+			else rom_size = {23'd0, lsb[1:0], 1'b1} << lsb[6:2];
+		end else if (prg) rom_size = {msb, lsb, 14'd0};
+		else rom_size = {1'b0, msb, lsb, 13'd0};
+	end
+endfunction
 
-reg [21:0] prg_size2, chr_size2, chr_ram_size;
+wire [25:0] prg_bytes = rom_size(ines[4], is_nes20 ? ines[9][3:0] : 4'd0, 1'b1);
+wire [25:0] chr_bytes = rom_size(ines[5], is_nes20 ? ines[9][7:4] : 4'd0, 1'b0);
+wire [21:0] prg_size2 = prg_bytes[21:0];
+wire [21:0] chr_size2 = chr_bytes[21:0];
+wire [3:0] chr_ram_code = ines[11][3:0] > ines[11][7:4] ? ines[11][3:0] : ines[11][7:4];
+wire [3:0] chrram = is_nes20 ? chr_ram_code : (chr_bytes == 0 ? 4'd7 : 4'd0);
+wire has_chr_ram = chr_bytes == 0 && chrram != 0;
+wire [21:0] chr_ram_size = chrram == 0 ? 22'd0 : (22'd64 << chrram);
 
 function [9:0] mask;
 	input [10:0] size;
@@ -491,33 +513,19 @@ function [9:0] mask;
 endfunction
 
 always @(posedge clk) begin
-	prg_size2 <= is_nes20_prg ? ({19'b0, ines[4][1:0], 1'b1} << ines[4][7:2]) : {prgrom, 14'b0};
-	prg_mask <= mask(prg_size2[21:11]);
-
-	chr_size2 <= is_nes20_chr ? ({19'b0, ines[5][1:0], 1'b1} << ines[5][7:2]) : {1'b0, chrrom, 13'b0};
-	chr_ram_size <= is_nes20 ? (22'd64 << chrram) : 22'h2000;
-	chr_mask <= mask(|chr_size2 ? chr_size2[21:11] : chr_ram_size[21:11]);
+	prg_mask <= mask(11'((prg_size2 + 22'd2047) >> 11));
+	chr_mask <= mask(11'(((|chr_size2 ? chr_size2 : chr_ram_size) + 22'd2047) >> 11));
 end
 
-assign prg_size_out = prg_size2;
-assign chr_size_out = chr_size2;
-assign extra_size_out = ({ines2mapper[1:0], mapper} == 10'd413) ? 25'b0_1000_0000_0000_0000_0000_0000 : 25'd0;
-
-wire [2:0] prg_size = prgrom <= 1  ? 3'd0 :
-	prgrom <= 2  ? 3'd1 :
-	prgrom <= 4  ? 3'd2 :
-	prgrom <= 8  ? 3'd3 :
-	prgrom <= 16 ? 3'd4 :
-	prgrom <= 32 ? 3'd5 :
-	prgrom <= 64 ? 3'd6 : 3'd7;
-
-wire [2:0] chr_size = chrrom <= 1  ? 3'd0 :
-	chrrom <= 2  ? 3'd1 :
-	chrrom <= 4  ? 3'd2 :
-	chrrom <= 8  ? 3'd3 :
-	chrrom <= 16 ? 3'd4 :
-	chrrom <= 32 ? 3'd5 :
-	chrrom <= 64 ? 3'd6 : 3'd7;
+function automatic [2:0] size_class(input [25:0] bytes, input bit prg);
+	reg [25:0] units;
+	begin
+		units = prg ? (bytes + 26'd16383) >> 14 : (bytes + 26'd8191) >> 13;
+		size_class = units <= 1  ? 3'd0 : units <= 2  ? 3'd1 : units <= 4  ? 3'd2 :
+		             units <= 8  ? 3'd3 : units <= 16 ? 3'd4 : units <= 32 ? 3'd5 :
+		             units <= 64 ? 3'd6 : 3'd7;
+	end
+endfunction
 
 wire is_dirty = !is_nes20 && ((ines[9][7:1] != 0)
 	|| (ines[10] != 0)
@@ -533,21 +541,29 @@ wire [3:0] prgram = {is_nes20 ? ines[10][3:0] : 4'h0};
 wire [3:0] prg_nvram = (is_nes20 ? ines[10][7:4] : 4'h0);
 wire       piano = is_nes20 && (ines[15][5:0] == 6'h19);
 wire       mapper99 = ({ines2mapper[1:0], mapper} == 10'd99);
+wire       mapper198 = ({ines2mapper[1:0], mapper} == 10'd198);
+wire       mapper176 = ({ines2mapper[1:0], mapper} == 10'd176);
+// Mapper 198 has 640 KiB dumps: the address mask alone cannot locate
+// the last bank. Reuse the Vs. size fields (only mapper 99 uses them).
+wire [7:0] prg_last_bank = prg_size2[20:13] - 8'd1;
 wire [3:0] vs_hardware_type = (is_nes20 && (ines[7][1:0] == 2'd1)) ? ines[13][7:4] : 4'd0;
 wire       mapper99_dual = mapper99 && (vs_hardware_type == 4'd5);
 wire       mapper99_raid = mapper99 && (vs_hardware_type == 4'd6);
 wire       has_saves = ines[6][1];
 
-assign mapper_flags[63:60] = 4'd0;
+assign mapper_flags[63:60] = mapper198 ? prg_last_bank[7:4] : mapper176 ? chrram : 4'd0;
 assign mapper_flags[59:53] = is_nes20 ? ines[15][6:0] : 7'd0;
 assign mapper_flags[52:49] = vs_hardware_type;
 assign mapper_flags[48:45] = (is_nes20 && (ines[7][1:0] == 2'd1)) ? ines[13][3:0] : 4'd0;
-assign mapper_flags[44:43] = is_nes20 ? ines[7][1:0] : 2'd0;
-assign mapper_flags[42:41] = mapper99 ? chr_size2[14:13] : 2'd0;
-assign mapper_flags[40:38] = mapper99_dual ? prg_size2[16:14] :
+assign mapper_flags[44:43] = is_nes20 ? ines[7][1:0] : {1'b0, !is_dirty && ines[7][0]};
+assign mapper_flags[42:41] = mapper176 ? {prg_bytes == 26'h100000 && chr_bytes == 26'h100000, |chr_bytes} :
+	mapper198 ? {1'b0, prg_last_bank[3]} :
+	mapper99 ? chr_size2[14:13] : 2'd0;
+assign mapper_flags[40:38] = mapper198 ? prg_last_bank[2:0] :
+	mapper99_dual ? prg_size2[16:14] :
 	mapper99_raid ? 3'd4 :
 	mapper99 ? prg_size2[15:13] : 3'd0;
-assign mapper_flags[37:36] = is_nes20 ? ines[12][1:0] : 2'b00;
+assign mapper_flags[37:36] = is_nes20 ? ines[12][1:0] : {1'b0, !is_dirty && ines[9][0]};
 assign mapper_flags[35]    = is_nes20;
 assign mapper_flags[34:31] = prg_nvram;
 assign mapper_flags[30]    = piano;
@@ -557,21 +573,30 @@ assign mapper_flags[24:17] = ines2mapper;
 assign mapper_flags[16]    = ines[6][3];
 assign mapper_flags[15]    = has_chr_ram;
 assign mapper_flags[14]    = ines[6][0];
-assign mapper_flags[13:11] = chr_size;
-assign mapper_flags[10:8]  = prg_size;
+assign mapper_flags[13:11] = size_class(chr_bytes, 1'b0);
+assign mapper_flags[10:8]  = size_class(prg_bytes, 1'b1);
 assign mapper_flags[7:0]   = mapper;
 
 reg [3:0] clearclk;
 reg copybios;
 reg cleardone;
 
-typedef enum bit [3:0] { S_LOADHEADER, S_LOADPRG, S_LOADCHR, S_LOADEXTRA, S_LOADFDS, S_ERROR, S_CLEARRAM, S_COPYBIOS, S_LOADNSFH, S_LOADNSFD, S_COPYPLAY, S_DONE } mystate;
+typedef enum bit [3:0] { S_LOADHEADER, S_LOADPRG, S_LOADCHR, S_LOADEXTRA, S_LOADFDS, S_ERROR, S_CLEARRAM, S_COPYBIOS, S_LOADNSFH, S_LOADNSFD, S_COPYPLAY, S_DONE, S_SKIPTRAINER } mystate;
 mystate state;
 
 wire type_bios = filetype[0];
 wire type_nes = filetype[1];
 wire type_fds = filetype[2];
 wire type_nsf = filetype[3];
+wire [24:0] extra_size = ({ines2mapper[1:0],mapper} == 10'd413) ? 25'h0800000 : 25'd0;
+assign prg_size_out = prg_size2;
+assign chr_size_out = chr_size2;
+assign extra_size_out = extra_size;
+wire [26:0] cart_file_min = 27'd16 + (ines[6][2] ? 27'd512 : 27'd0) +
+	{1'b0, prg_bytes} + {1'b0, chr_bytes} + {2'b0, extra_size};
+wire invalid_cart_size = prg_bytes == 0 || prg_bytes > 26'h200000 || chr_bytes > 26'h100000 ||
+	{2'b0, file_size} < cart_file_min ||
+	(is_nes20 && ines[8][3:2] != 0) || (mapper176 && chr_bytes != 0 && chrram > 11);
 
 always @(posedge clk) begin
 	if (downloading && (type_fds || type_nes || type_nsf))
@@ -581,6 +606,8 @@ always @(posedge clk) begin
 		state <= S_LOADHEADER;
 		busy <= 0;
 		done <= 0;
+		error <= 0;
+		cart_header_ok <= 0;
 		ctr <= 0;
 		mem_addr <= type_fds ? 25'b0_0011_1100_0000_0000_0001_0000 :
 			type_nsf ? 25'b0_0000_0000_0000_0001_0000_0000
@@ -595,12 +622,18 @@ always @(posedge clk) begin
 				ctr <= ctr + 1'd1;
 				mem_addr <= mem_addr + 1'd1;
 				ines[ctr] <= indata;
-				bytes_left <= prg_size2;
 				if (ctr == 4'b1111) begin
 					busy <= 1;
-					if ((ines[0] == 8'h4E) && (ines[1] == 8'h45) && (ines[2] == 8'h53) && (ines[3] == 8'h1A) && !ines[6][2]) begin
-						mem_addr <= 0;
-						state <= S_LOADPRG;
+					if ((ines[0] == 8'h4E) && (ines[1] == 8'h45) && (ines[2] == 8'h53) && (ines[3] == 8'h1A)) begin
+						if (invalid_cart_size) state <= S_ERROR;
+						else begin
+							cart_header_ok <= 1;
+							mem_addr <= 0;
+							// The host copies the staged trainer to $7000 after Save uploads.
+							// DMA 模式只接收头部，后续数据由 NesRomLoader 搬运。
+							bytes_left <= CART_DMA ? 25'd0 : (ines[6][2] ? 25'd512 : {3'd0, prg_size2});
+							state <= CART_DMA ? S_LOADEXTRA : (ines[6][2] ? S_SKIPTRAINER : S_LOADPRG);
+						end
 					end else if ((ines[0] == 8'h46) && (ines[1] == 8'h44) && (ines[2] == 8'h53) && (ines[3] == 8'h1A)) begin
 						mem_addr <= 25'b0_0011_1100_0000_0000_0001_0000;
 						state <= S_LOADFDS;
@@ -621,25 +654,31 @@ always @(posedge clk) begin
 					end
 				end
 			end
-		S_LOADPRG, S_LOADCHR: begin
-			if (downloading && bytes_left != 0) begin
-				if (indata_clk) begin
+		S_SKIPTRAINER, S_LOADPRG, S_LOADCHR: begin
+			if (!downloading) state <= S_ERROR;
+			else if (indata_clk) begin
+				if (bytes_left != 1) begin
 					bytes_left <= bytes_left - 1'd1;
 					mem_addr <= mem_addr + 1'd1;
+				end else if (state == S_SKIPTRAINER) begin
+					state <= S_LOADPRG;
+					mem_addr <= 0;
+					bytes_left <= {3'd0, prg_size2};
+				end else if (state == S_LOADPRG && chr_size2 != 0) begin
+					state <= S_LOADCHR;
+					mem_addr <= 25'h0200000;
+					bytes_left <= {3'd0, chr_size2};
+				end else begin
+					state <= S_LOADEXTRA;
+					mem_addr <= 25'h1000000;
+					bytes_left <= extra_size;
 				end
-			end else if (state == S_LOADPRG) begin
-				state <= S_LOADCHR;
-				mem_addr <= 25'b0_0010_0000_0000_0000_0000_0000;
-				bytes_left <= chr_size2;
-			end else if (state == S_LOADCHR) begin
-				state <= S_LOADEXTRA;
-				mem_addr <= 25'b1_0000_0000_0000_0000_0000_0000;
-				bytes_left <= ({ines2mapper[1:0],mapper} == 10'd413) ? 25'b0_1000_0000_0000_0000_0000_0000 : 25'd0;
 			end
 		end
 		S_LOADEXTRA: begin
-			if (downloading && bytes_left != 0) begin
-				if (indata_clk) begin
+			if (bytes_left != 0) begin
+				if (!downloading) state <= S_ERROR;
+				else if (indata_clk) begin
 					bytes_left <= bytes_left - 1'd1;
 					mem_addr <= mem_addr + 1'd1;
 				end

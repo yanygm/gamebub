@@ -59,7 +59,7 @@ embedded-hal = "1.0.0"
 embedded-hal-bus = "0.1.0"
 thiserror = "1.0.57"
 enum-map = "2.7.3"
-slint = { version = "~1.12.1", default-features = false, features = [
+slint = { version = "=1.12.1", default-features = false, features = [
     "compat-1-2",
     "unsafe-single-threaded",
     "libm",
@@ -85,7 +85,8 @@ natord = "1.0.9"
 
 [build-dependencies]
 embuild = "0.33.0"
-slint-build = "~1.12.1"
+slint-build = "=1.12.1"
+regex = "1.13.1"
 
 [[package.metadata.esp-idf-sys.extra_components]]
 remote_component = { name = "espressif/esp_tinyusb", version = "^2.1.1" }

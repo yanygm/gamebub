@@ -21,6 +21,8 @@ class NesRomLoaderSpec extends AnyFreeSpec {
       dut.io.op.poke(NesRomLoader.Op.none)
       dut.io.romSize.poke(0.U)
       dut.io.biosLoaded.poke(false.B)
+      dut.io.preserveTrainerRam.poke(false.B)
+      dut.io.loaderCartHeaderOk.poke(false.B)
       dut.io.mem.done.poke(false.B)
       dut.io.mem.dataRead.poke(0.U)
       dut.io.dma.done.poke(false.B)
@@ -132,6 +134,7 @@ class NesRomLoaderSpec extends AnyFreeSpec {
         }
         // Once the 16-byte header is streamed and downloading drops, GameLoader reports sizes and done
         if (streamed.length == 16 && !dut.io.loaderDownloading.peek().litToBoolean) {
+          dut.io.loaderCartHeaderOk.poke(true.B)
           dut.io.loaderPrgSize.poke(prgBytes.length.U)
           dut.io.loaderChrSize.poke(chrBytes.length.U)
           dut.io.loaderExtraSize.poke(extraBytes.length.U)
@@ -191,6 +194,7 @@ class NesRomLoaderSpec extends AnyFreeSpec {
         if (dut.io.loaderReset.peek().litToBoolean) {
           sawReset = true
           assert(dut.io.loaderFiletype.peek().litValue == 4, "expected type_fds (bit 2)")
+          dut.io.saveUploadConflict.expect(true.B)
           // CARTRAM must already be cleared before GameLoader receives bytes
           assert(sdram(NesRomLoader.CartRamBase) == 0L)
           assert(sdram(NesRomLoader.CartRamBase + 0x10) == 0L)
@@ -215,6 +219,90 @@ class NesRomLoaderSpec extends AnyFreeSpec {
       assert(dut.io.maxDiskside.peek().litValue == 1)
       assert(sdram(NesRomLoader.FdsBiosDestBase) == 0xB0000000L)
       assert(sdram(NesRomLoader.FdsBiosDestBase + 0x1FFC) == 0xB0001FFCL)
+    }
+  }
+
+  "拒绝 UNIF、短文件及未通过 GameLoader 校验的 iNES，禁止执行 ROM DMA" in {
+    import NesRomLoader._
+    runWithMemory() { (dut, sdram, eeprom) =>
+      for ((magic, size) <- Seq((MagicUnif, 4096), (MagicNes, 12), (MagicNes, 16))) {
+        sdram(StagingBase) = magic
+        val streamed = mutable.ArrayBuffer[Int]()
+        dut.io.op.poke(Op.loadRom)
+        dut.io.romSize.poke(size.U)
+        dut.io.start.poke(true.B)
+        dut.clock.step()
+        dut.io.start.poke(false.B)
+        for (_ <- 0 until 1200 if dut.io.busy.peek().litToBoolean) {
+          if (streamed.length == 16) {
+            dut.io.loaderError.poke(true.B)
+            dut.io.loaderDone.poke(true.B)
+          }
+          if (dut.io.dma.enable.peek().litToBoolean) dut.io.dma.clear.expect(true.B)
+          serviceCycle(dut, sdram, eeprom, streamed)
+        }
+        dut.io.busy.expect(false.B)
+        dut.io.error.expect(true.B)
+        dut.io.cartHeaderAccepted.expect(false.B)
+        dut.io.isFds.expect(false.B)
+        assert(streamed.size == (if (size == 16) 16 else 0))
+      }
+    }
+  }
+
+  "iNES 校验后允许并行上传存档，DMA 跳过 Trainer 和尾部填充，保留电池存档" in {
+    import NesRomLoader._
+    val header = Map(StagingBase -> MagicNes, (StagingBase + 4) -> 0x00060001L)
+    val trainer = (0 until TrainerSize by 4).map(n => (TrainerStageBase + n) -> (0x12340000L + n)).toMap
+    val prg = TrainerStageBase + TrainerSize
+    runWithMemory(header ++ trainer + (prg -> 0x12345678L) + ((prg + 16384) -> 0xDEADBEEFL)) { (dut, sdram, eeprom) =>
+      val streamed = mutable.ArrayBuffer[Int]()
+      def start(op: Op.Type): Unit = {
+        dut.io.op.poke(op)
+        dut.io.start.poke(true.B)
+        dut.clock.step()
+        dut.io.start.poke(false.B)
+      }
+      def finish(): Unit = {
+        for (_ <- 0 until 400 if dut.io.busy.peek().litToBoolean)
+          serviceCycle(dut, sdram, eeprom, streamed)
+        dut.io.busy.expect(false.B)
+        dut.io.saveUploadConflict.expect(false.B)
+      }
+      dut.io.romSize.poke((16 + TrainerSize + 16384 + 4).U)
+      start(Op.loadRom)
+      dut.io.saveUploadConflict.expect(true.B)
+      for (_ <- 0 until 1200 if streamed.size < 16) serviceCycle(dut, sdram, eeprom, streamed)
+      assert(streamed.size == 16)
+      dut.io.cartHeaderAccepted.expect(false.B)
+      dut.io.loaderCartHeaderOk.poke(true.B)
+      dut.io.loaderPrgSize.poke(16384.U)
+      dut.io.loaderDone.poke(true.B)
+      dut.clock.step(8)
+      dut.io.dma.enable.expect(true.B)
+      dut.io.dma.srcAddr.expect(prg.U)
+      dut.io.dma.wordCount.expect(4096.U)
+      dut.io.cartHeaderAccepted.expect(true.B)
+      dut.io.busy.expect(true.B)
+      dut.io.saveUploadConflict.expect(false.B)
+      finish()
+      assert(sdram(PrgDestBase) == 0x12345678L && !sdram.contains(PrgDestBase + 16384))
+      dut.io.hasTrainer.expect(true.B)
+      assert(sdram(TrainerDestBase) == 0L)
+      dut.io.preserveTrainerRam.poke(true.B)
+      for (n <- 0 until TrainerSize by 4) sdram(TrainerDestBase + n) = 0xFFFFFFFFL
+      sdram(TrainerDestBase + 12) = 0xCAFEBABEL
+      start(Op.loadTrainer)
+      dut.io.saveUploadConflict.expect(true.B)
+      finish()
+      assert(sdram(TrainerDestBase) == 0xFFFFFFFFL && sdram(TrainerDestBase + 12) == 0xCAFEBABEL)
+      sdram(TrainerDestBase + 12) = 0xFFFFFFFFL
+      start(Op.loadTrainer)
+      finish()
+      for (n <- 0 until TrainerSize by 4) assert(sdram(TrainerDestBase + n) == trainer(TrainerStageBase + n))
+      start(Op.loadRom)
+      dut.io.cartHeaderAccepted.expect(false.B)
+      dut.io.hasTrainer.expect(false.B)
     }
   }
 

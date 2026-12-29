@@ -20,7 +20,7 @@ use super::UiState;
 pub const BASE_DIR: &str = "/sdcard/";
 
 struct FileListModel {
-    data: Vec<(String, bool)>,
+    data: crate::core::directory::Directory,
 }
 
 impl Model for FileListModel {
@@ -31,21 +31,18 @@ impl Model for FileListModel {
     }
 
     fn row_data(&self, row: usize) -> Option<Self::Data> {
-        if row >= self.data.len() {
-            return None;
-        }
-        let (name, is_dir) = &self.data[row];
+        let (name, is_dir) = self.data.get(row)?;
 
         if name.is_empty() {
             return Some(crate::ui::slint::FileListEntry {
-                name: SharedString::from("[No Selection]"),
+                name: SharedString::from("[未选择]"),
                 icon: FileIcon::Nope,
             });
         }
 
         Some(crate::ui::slint::FileListEntry {
             name: SharedString::from(name),
-            icon: if *is_dir {
+            icon: if is_dir {
                 FileIcon::Folder
             } else {
                 FileIcon::Blank
@@ -99,7 +96,7 @@ impl UiState {
                 .borrow()
                 .root
                 .unwrap()
-                .invoke_set_title("Cores".into());
+                .invoke_set_title("核心".into());
             worker::send(worker::Message::CoreFileCancelled);
         });
     }
@@ -151,7 +148,7 @@ impl UiState {
         let root = self.root.unwrap();
         let backend = root.global::<Backend>();
         if !in_game {
-            root.invoke_set_title(format!("Select {label}").into());
+            root.invoke_set_title(format!("选择{label}").into());
         }
         backend.set_core_file_select_label(label.into());
         backend.set_core_file_select_list(slint::ModelRc::default());
@@ -163,13 +160,10 @@ impl UiState {
         }
     }
 
-    pub fn cores_file_select_list(&mut self, files: Vec<(String, bool)>) {
+    pub fn cores_file_select_list(&mut self, files: crate::core::directory::Directory) {
         // TODO: add .. (or do that in worker)
 
-        let selected = files
-            .iter()
-            .position(|(f, _)| *f == self.core_file_select_filename)
-            .unwrap_or(0);
+        let selected = files.position(&self.core_file_select_filename).unwrap_or(0);
 
         let root = self.root.unwrap();
         let backend = root.global::<Backend>();
@@ -261,7 +255,7 @@ impl UiState {
     pub fn cores_set_error(&mut self, error: String) {
         let root = self.root.unwrap();
         let backend = root.global::<Backend>();
-        root.invoke_set_title("Cores".into());
+        root.invoke_set_title("核心".into());
         backend.set_core_error(error.into());
         backend.set_core_subscreen(CoreSubscreen::Error);
         root.invoke_set_screen(ScreenId::Cores);

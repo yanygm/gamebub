@@ -4,7 +4,7 @@ import { ScrollView } from "../components/scroll_view.slint";
 import { ControlHint } from "../components/control_hint.slint";
 
 export component AboutScreen inherits ScreenBase {
-    title: "About";
+    title: "关于";
     forward-focus: i-view;
 
     FocusScope {
@@ -31,12 +31,12 @@ export component AboutScreen inherits ScreenBase {
                         Text {
                             horizontal-alignment: right;
                             text: ( //
-                                "Device serial:" + //
-                                "\nHardware version:" + //
-                                "\nFirmware version:" + //
+                                "设备序列号：" + //
+                                "\n硬件版本：" + //
+                                "\n固件版本：" + //
                                 (Backend.docked ? //
-                                    "\nDock serial:" + //
-                                    "\nDock firmware version:" //
+                                    "\n底座序列号：" + //
+                                    "\n底座固件版本：" //
                                 : ""));
                         }
 
@@ -55,7 +55,7 @@ export component AboutScreen inherits ScreenBase {
 
                     Text {
                         horizontal-alignment: center;
-                        text: "Game Bub™ is a trademark of Second Bedroom LLC.\n\nGame Bub is open-source hardware and software. For full license information, including open-source libraries and subcomponents, visit docs.gamebub.net.";
+                        text: "Game Bub™ 是 Second Bedroom LLC 的商标。\n\nGame Bub 是开源硬件与软件。完整许可信息（包括开源库和组件）请访问 docs.gamebub.net。";
                         wrap: word-wrap;
                     }
                 }
@@ -64,7 +64,7 @@ export component AboutScreen inherits ScreenBase {
             HorizontalLayout {
                 alignment: end;
                 ControlHint {
-                    label: "Back";
+                    label: "返回";
                     button: "b";
                 }
             }

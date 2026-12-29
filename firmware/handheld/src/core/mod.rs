@@ -25,6 +25,7 @@ use settings::CoreSettings;
 mod command;
 mod disc;
 mod error;
+pub(crate) mod directory;
 mod file_selection;
 mod files;
 mod files_on_demand;
@@ -32,6 +33,7 @@ mod handler;
 pub mod info;
 pub mod runtime_info;
 pub mod settings;
+mod smd;
 
 static CORE_MANAGER: LazyLock<Mutex<CoreManager>> =
     LazyLock::new(|| Mutex::new(CoreManager::new()));
@@ -485,9 +487,9 @@ impl CoreManager {
                     .map(|s| s.to_string_lossy().into_owned())
                     .unwrap_or_default();
                 log::info!("Disc changed to {}", path.display());
-                let mut text = format!("Inserted {name}");
+                let mut text = format!("已插入 {name}");
                 if !failed.is_empty() {
-                    text += &format!("\n{} failed to load", failed.join(", "));
+                    text += &format!("\n{} 加载失败", failed.join("、"));
                 }
                 ui::send(ui::Message::CoreDiscChanged);
                 ui::send(ui::Message::Notification(ui::Notification::new_long(text)));

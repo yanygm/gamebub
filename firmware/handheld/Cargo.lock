@@ -1957,6 +1957,7 @@ dependencies = [
  "log",
  "natord",
  "postcard",
+ "regex",
  "serde",
  "serde_json",
  "slint",

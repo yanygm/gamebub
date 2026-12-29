@@ -71,7 +71,7 @@ impl PowerManager {
             }
             if fire {
                 ui::send(ui::Message::Notification(ui::Notification::new_alert(
-                    "Low battery".into(),
+                    "电量低".into(),
                 )));
             }
         }
@@ -81,7 +81,7 @@ impl PowerManager {
                 self.shutting_down = true;
                 log::warn!("Battery critically low, powering off");
                 ui::send(ui::Message::Notification(ui::Notification::new_alert(
-                    "Critically low battery!\nShutting down...".into(),
+                    "电量极低！\n正在关机...".into(),
                 )));
                 led::LedController::set_behavior(LedBehavior::BATTERY_CRITICAL);
                 crate::worker::send(crate::worker::Message::BatteryCriticalShutdown);

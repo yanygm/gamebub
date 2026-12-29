@@ -339,16 +339,59 @@ wire Mapper87 = (mapper == 87);
 wire Mapper144 = (mapper == 144);
 wire Mapper145 = (mapper == 145);
 wire Mapper149 = (mapper == 149);
+// Chinese multicart simple mappers (32KB PRG / 8KB CHR), hosted here to avoid
+// growing the savestate module count in cart_top.
+wire Mapper177 = (mapper == 177); // Henggedianzi oversize BNROM: data bank + data[5] mirror
+wire Mapper178 = (mapper == 178); // Waixing FS305: 16/32 KiB PRG and banked WRAM
+wire Mapper240 = (mapper == 240); // GNROM-like: $4020-$5FFF [PPPP CCCC]
+wire Mapper241 = (mapper == 241); // BxROM + WRAM: data bank on any $8000-$FFFF write
+wire Mapper242 = (mapper == 242); // UNL-43272: bank/mirror latched from write ADDRESS
+wire simpleCn = Mapper177 || Mapper178 || Mapper240 || Mapper241 || Mapper242;
+reg simpleMirror; // horizontal when 1 (177/178/242 override header mirroring)
+reg [1:0] m178_mode, m178_wram;
+// The common PRG window is at most 2 MiB (128 x 16 KiB).
+reg [6:0] m178_bank;
 
 always @(posedge clk)
 if (~enable) begin
 	prg_bank <= 0;
 	chr_bank <= 0;
+	simpleMirror <= 0;
+	{m178_mode, m178_wram, m178_bank} <= 0;
 end else if (SaveStateBus_load) begin
 	prg_bank <= SS_MAP1[ 4: 0];
 	chr_bank <= SS_MAP1[11: 5];
+	simpleMirror <= SS_MAP1[   12];
+	{m178_mode, m178_wram, m178_bank} <= SS_MAP1[23:13];
 end else if (ce) begin
-	if (prg_ain[15] & prg_write) begin
+	if (simpleCn && prg_write) begin
+		// Mapper 242 latches from the write address, not the data.
+		if (Mapper178 && prg_ain[15:11] == 5'b01001) begin // $4800-$4FFF
+			case (prg_ain[1:0])
+				0: {m178_mode, simpleMirror} <= prg_din[2:0];
+				1: m178_bank[2:0] <= prg_din[2:0];
+				2: m178_bank[6:3] <= prg_din[3:0];
+				3: m178_wram <= prg_din[1:0];
+			endcase
+		end else if (Mapper242 && prg_ain[15]) begin
+			prg_bank    <= {1'b0, prg_ain[6:3]};
+			simpleMirror <= prg_ain[1];
+		end
+		// Mapper 240: $4020-$5FFF, [PPPP CCCC].
+		else if (Mapper240 && prg_ain >= 16'h4020 && prg_ain < 16'h6000) begin
+			prg_bank <= {1'b0, prg_din[7:4]};
+			chr_bank <= {3'b0, prg_din[3:0]};
+		end
+		// Mapper 177: any $8000-$FFFF write, D[4:0] bank, D5 mirror.
+		else if (Mapper177 && prg_ain[15]) begin
+			prg_bank     <= prg_din[4:0];
+			simpleMirror <= prg_din[5];
+		end
+		// Mapper 241: any $8000-$FFFF write, full data byte is the 32KB bank.
+		else if (Mapper241 && prg_ain[15]) begin
+			prg_bank <= prg_din[4:0];
+		end
+	end else if (prg_ain[15] & prg_write) begin
 		if (GXROM)
 			{prg_bank, chr_bank} <= {3'b0, prg_din[5:4], 5'b0, prg_din[1:0]};
 		else if (Mapper149)
@@ -379,14 +422,24 @@ end
 
 assign SS_MAP1_BACK[ 4: 0] = prg_bank;
 assign SS_MAP1_BACK[11: 5] = chr_bank;
-assign SS_MAP1_BACK[63:12] = 52'b0; // free to be used
+assign SS_MAP1_BACK[   12] = simpleMirror;
+assign SS_MAP1_BACK[23:13] = {m178_mode, m178_wram, m178_bank};
+assign SS_MAP1_BACK[63:24] = 40'b0;
 
-assign prg_aout = {2'b00, prg_bank, prg_ain[14:0]};
-assign prg_allow = prg_ain[15] && !prg_write;
+wire [6:0] m178_prg = m178_mode[0] ?
+	(prg_ain[14] ? {m178_bank[6:3], 2'b11, !m178_mode[1] || m178_bank[0]} : m178_bank) :
+	(m178_mode[1] ? m178_bank : {m178_bank[6:1], prg_ain[14]});
+wire workRam = (Mapper177 || Mapper178 || Mapper241) && prg_ain[15:13] == 3'b011;
+assign prg_aout = workRam ? {7'b1111000, (Mapper178 ? m178_wram : 2'b00), prg_ain[12:0]} :
+	Mapper178 ? {1'b0, m178_prg, prg_ain[13:0]} : {2'b00, prg_bank, prg_ain[14:0]};
+assign prg_allow = workRam || (prg_ain[15] && !prg_write);
 assign chr_allow = flags[15];
 assign chr_aout = {2'b10, chr_bank, chr_ain[12:0]};
 assign vram_ce = chr_ain[13];
-assign vram_a10 = flags[14] ? chr_ain[10] : chr_ain[11];
+// 177/178/242 override the header mirroring with the latched/data mirror bit.
+assign vram_a10 = (Mapper177 || Mapper178 || Mapper242) ? (simpleMirror ? chr_ain[11] : chr_ain[10])
+                : flags[14] ? chr_ain[10] : chr_ain[11];
+// These multicarts ignore bus conflicts (writes go to ROM): do not assert conflict.
 wire prg_conflict = prg_ain[15] && (Mapper144 || Mapper149);
 wire prg_conflict_d0 = prg_ain[15] && (Mapper144);
 

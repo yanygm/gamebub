@@ -15,6 +15,14 @@ object NesVideoFilter {
   val FractionBits = 16
   val One = 1 << FractionBits
 
+  /** Pixel-perfect zoom codes (register 0x002C bits 5:3). 0 disables it. */
+  val ZoomOff = 0
+  val Zoom1 = 1
+  val Zoom2 = 2
+  val Zoom3 = 3
+  val Zoom4 = 4
+  val MaxZoom = Zoom4
+
   /** Aspect ratio setting values (same layout as SNES). */
   val Aspect43 = 0
   val Aspect87 = 1
@@ -23,34 +31,53 @@ object NesVideoFilter {
 
   /** The scaling's settings (register 0x002C). N.B. last field is bit 0. */
   class Settings extends Bundle {
+    /** Bits 5:3: pixel-perfect zoom: 0 = off, 1..4 = one source pixel to N x N screen pixels. */
+    val zoom = UInt(3.W)
     /** Bit 2: 0 = crop overscan (224 lines: rows 8..231), 1 = full 240 lines (rows 0..239). */
     val fullOverscan = Bool()
     /** Bits 1:0: aspect ratio (`Aspect43`, `Aspect87`, `Aspect87Integer`, `Aspect43Integer`). */
     val aspect = UInt(2.W)
 
-    /** The picture is two screen rows to a line. */
-    def integer: Bool = aspect(1)
+    /** A pixel-perfect mode: no interpolation, no CRT effect, equal integral steps. */
+    def pixelPerfect: Bool = zoom =/= 0.U && zoom <= MaxZoom.U
+    /** The picture is a whole number of screen rows to a line. */
+    def integer: Bool = pixelPerfect || aspect(1)
   }
 
-  case class Scaling(v224: Boolean, aspect: Int, hdmi: Boolean) {
-    val integer = aspect == Aspect87Integer || aspect == Aspect43Integer
-    val (top, bottom) = if (v224) (8, 232) else (0, 240)
-    val stepY = if (integer) 0.5 else (bottom - top).toDouble / ScreenRows
-    val squareWidth = if (aspect == Aspect43 || aspect == Aspect43Integer) (bottom - top) / stepY * 4 / 3 else Width / stepY
-    val width = if (hdmi) squareWidth * 9 / 8 else squareWidth
-    val stepX = Width / width
+  case class Scaling(v224: Boolean, aspect: Int, hdmi: Boolean, zoom: Int = ZoomOff) {
+    val pixelPerfect = zoom > ZoomOff
+    val integer = pixelPerfect || aspect == Aspect87Integer || aspect == Aspect43Integer
+    val (top, bottom) =
+      if (pixelPerfect) {
+        // Show as many source rows as fit at this zoom, centered on the frame.
+        val lines = math.min(Height, ScreenRows / zoom)
+        val t = (Height - lines) / 2
+        (t, t + lines)
+      } else if (v224) (8, 232) else (0, 240)
+    val stepY =
+      if (pixelPerfect) 1.0 / zoom
+      else if (integer) 0.5
+      else (bottom - top).toDouble / ScreenRows
+    val squareWidth =
+      if (pixelPerfect) Width * zoom
+      else if (aspect == Aspect43 || aspect == Aspect43Integer) (bottom - top) / stepY * 4 / 3
+      else Width / stepY
+    val width = if (pixelPerfect) squareWidth else if (hdmi) squareWidth * 9 / 8 else squareWidth
+    val stepX = if (pixelPerfect) 1.0 / zoom else Width / width
     val halfStepX = math.round(stepX / 2 * One).toInt
     val halfStepY = math.round(stepY / 2 * One).toInt
     val middleX = Width / 2 * One
     val middleY = (top + bottom) / 2 * One +
-      (if (v224 && !integer) math.round(One / (2.0 * Crt.PhasesPerLine)).toInt else 0)
+      (if (!pixelPerfect && v224 && !integer) math.round(One / (2.0 * Crt.PhasesPerLine)).toInt else 0)
     def u(x: Int, screenWidth: Int): Long = middleX + (2L * x + 1 - screenWidth) * halfStepX
     def v(y: Int): Long = middleY + (2L * y + 1 - ScreenRows) * halfStepY
   }
 
-  /** Every scaling, by `Cat(hdmi, aspect, v224)`. */
-  val Scalings: Seq[Scaling] = (0 until 16).map { i =>
-    Scaling(v224 = (i & 1) != 0, aspect = (i >> 1) & 3, hdmi = (i & 8) != 0)
+  /** Every scaling, by `Cat(zoom, hdmi, aspect, v224)`; zoom 0..4 are defined. */
+  val Scalings: Seq[Scaling] = (0 to MaxZoom).flatMap { zoom =>
+    (0 until 16).map { i =>
+      Scaling(v224 = (i & 1) != 0, aspect = (i >> 1) & 3, hdmi = (i & 8) != 0, zoom = zoom)
+    }
   }
 
   def phaseOf(v: Long): Int = (((v & (One - 1)) * Crt.PhasesPerLine) >> FractionBits).toInt
@@ -63,8 +90,8 @@ object NesVideoFilter {
 /**
  * The NES video scaler and CRT filter ([[VideoScalerV0]]):
  * scales the 256x240 framebuffer (or cropped 256x224 overscan window) to
- * 4:3, 4:3 Integer, 8:7, or 8:7 Integer with optional bilinear interpolation
- * and linear-light CRT scanlines/mask ([[Crt]]).
+ * 4:3, 4:3 Integer, 8:7, 8:7 Integer, or pixel-perfect 1x-4x with optional
+ * bilinear interpolation and linear-light CRT scanlines/mask ([[Crt]]).
  */
 class NesVideoFilter(colorDepth: Int = 6) extends Module {
   import NesVideoFilter._
@@ -85,14 +112,16 @@ class NesVideoFilter(colorDepth: Int = 6) extends Module {
   })
 
   val v224 = !io.settings.fullOverscan
-  val mode = Cat(io.hdmi, io.settings.aspect, v224)
+  val pixelPerfect = io.settings.pixelPerfect
+  val zoom = Mux(pixelPerfect, io.settings.zoom, 0.U)
+  val mode = Cat(zoom, io.hdmi, io.settings.aspect, v224)
   def byMode(f: Scaling => Long, width: Int): UInt = VecInit(Scalings.map(s => f(s).U(width.W)))(mode)
   val halfStepX = byMode(_.halfStepX, FractionBits)
   val halfStepY = byMode(_.halfStepY, FractionBits)
   val middleY = byMode(_.middleY, 8 + FractionBits)
   val top = byMode(_.top, 8)
   val bottom = byMode(_.bottom, 9)
-  val interpolateX = io.crt.blur === 1.U
+  val interpolateX = !pixelPerfect && io.crt.blur === 1.U
   val interpolateY = interpolateX && io.crt.scanlines === 0.U && !io.settings.integer
 
   // Stage 1: position in the frame
@@ -132,7 +161,13 @@ class NesVideoFilter(colorDepth: Int = 6) extends Module {
 
   // Stage 2 + ReadLatency: CRT effect
   val crt = Module(new Crt(phases = Phases, columns = 1024))
-  crt.io.settings := io.crt
+  // A pixel-perfect picture is the framebuffer's pixel as it was: no blur,
+  // scanlines, or shadow mask (Crt passes colors through with all off).
+  val crtSettings = WireDefault(io.crt)
+  when (pixelPerfect) {
+    crtSettings := 0.U.asTypeOf(new Crt.Settings)
+  }
+  crt.io.settings := crtSettings
   crt.io.scanlinesAllowed := true.B
   crt.io.columnMajor := io.columnMajor
   val pixel = ShiftRegister(pixel2, VideoScalerV0.ReadLatency)

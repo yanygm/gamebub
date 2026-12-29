@@ -1320,7 +1320,7 @@ module PPU(
 	input         debug_dots,
 	input         reset,            // input clock  21.48 MHz / 4. 1 clock cycle = 1 pixel
 	input         cold_reset,       // power cycle
-	inout   [1:0] sys_type,         // System type. 0 = NTSC 1 = PAL 2 = Dendy 3 = Vs.
+	input   [1:0] sys_type,         // System type. 0 = NTSC 1 = PAL 2 = Dendy 3 = Vs.
 	input   [3:0] vs_ppu_type,      // NES 2.0 Vs. RGB PPU type
 	output  [5:0] color,            // output color value, one pixel outputted every clock
 	input   [7:0] din,              // input data from bus

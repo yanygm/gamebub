@@ -233,7 +233,7 @@ impl InputManager {
             state: InputState::default(),
         });
         ui::send(ui::Message::Notification(ui::Notification::new_short(
-            "Gamepad connected".to_string(),
+            "手柄已连接".to_string(),
         )));
         self.update_ui();
         self.sync_fpga();
@@ -253,7 +253,7 @@ impl InputManager {
             *slot = None;
         }
         ui::send(ui::Message::Notification(ui::Notification::new_short(
-            "Gamepad disconnected".to_string(),
+            "手柄已断开".to_string(),
         )));
         self.update_ui();
         self.sync_fpga();

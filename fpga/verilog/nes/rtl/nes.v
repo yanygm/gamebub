@@ -180,6 +180,7 @@ module NES(
 	output        ppu_ce_out,
 	output        cart_ce_out,
 	output        cpu_ce_out,
+	output [31:0] boot_trace,
 	output        savestate_busy_out
 );
 
@@ -457,6 +458,12 @@ wire [7:0] Savestate_MAPRAMWriteData;
 wire [7:0] Savestate_MAPRAMReadData;
 wire apu_cs = cpu_addr[15:5] == 11'b0100_0000_000;
 
+NesBootTrace cpu_boot_trace(
+	.clk(clk), .reset(reset_nes || cold_reset),
+	.sample(cpu_ce && cpu_rnw && !cpu_reset && !pause_cpu),
+	.address(cpu_addr), .data(internal_data_bus), .trace(boot_trace)
+);
+
 T65 cpu(
 	.Mode   (2'b00),
 	.BCD_en (1'b0),
@@ -733,6 +740,8 @@ wire has_chr_from_ppu_mapper, prg_bus_write, prg_conflict, prg_conflict_d0, has_
 
 assign save_written = has_flashsaves ? (!prg_linaddr[24] && prg_write && prg_allow) :                            // Flash save: writes to PRG-ROM
                       (mapper_flags[7:0] == 8'h14) ? (prg_linaddr[21:18] == 4'b1111 && prg_write && prg_allow) : // Mapper 20/FDS
+                      (mapper_flags[20:17] == 0 && mapper_flags[7:0] == 8'd176) ?
+                        (prg_linaddr[24:15] == 10'h078 && prg_write && prg_allow) : // FK23C can also bank WRAM below $6000
                       (prg_addr[15:13] == 3'b011 && prg_write) | bram_write;                                     // Default - $6000-$7FFF or BRAM
 
 assign mapper_has_flashsaves = has_flashsaves;

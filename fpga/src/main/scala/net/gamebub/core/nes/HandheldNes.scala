@@ -179,6 +179,7 @@ class HandheldNes extends Module with Core {
 
   val romFileSize = RegInit(0.U(25.W))
   val biosLoaded = RegInit(false.B)
+  val saveLoaded = RegInit(false.B)
   val saveDirty = RegInit(false.B)
 
   //////////////////////////////////
@@ -210,8 +211,8 @@ class HandheldNes extends Module with Core {
   val regSkipUnchanged = RegInit(false.B)
   /** CRT settings (0x0028): 25% magenta/green mask, 75% scanlines, bilinear. */
   val crtReg = RegInit(0x36.U(6.W).asTypeOf(new Crt.Settings))
-  /** Video scaling settings (0x002C): Crop 224p, 4:3. */
-  val videoReg = RegInit(0.U(3.W).asTypeOf(new NesVideoFilter.Settings))
+  /** Video scaling settings (0x002C): Crop 224p, 4:3, CRT zoom off. */
+  val videoReg = RegInit(0.U(6.W).asTypeOf(new NesVideoFilter.Settings))
 
   // Save-state registers (0x0014, 0x0018, 0x001C)
   val stateSlot = RegInit(0.U(2.W))
@@ -229,6 +230,8 @@ class HandheldNes extends Module with Core {
   val statRowConflicts = Wire(UInt(32.W))
   val statClear = WireDefault(VecInit(Seq.fill(4)(false.B)))
   val mapperInfoWire = Wire(UInt(32.W))
+  val bootInfoWire = Wire(UInt(32.W))
+  val bootTraceWire = Wire(UInt(32.W))
 
   def statEntry(index: Int, value: UInt) = (0x1000 + 4 * index) -> RegisterMap.Entry(32,
     RegisterMap.ReadFn(_ => value),
@@ -269,6 +272,8 @@ class HandheldNes extends Module with Core {
       statEntry(2, statRowHits),
       statEntry(3, statRowConflicts),
       0x1010 -> RegisterMap.Entry.r(mapperInfoWire),
+      0x1014 -> RegisterMap.Entry.r(bootInfoWire),
+      0x1018 -> RegisterMap.Entry.r(bootTraceWire),
       0x2000 -> RegisterMap.Entry(32,
         RegisterMap.ReadFn(_ => 0.U),
         RegisterMap.WriteFn((write, data) => { when (write && data(0)) { regCoreResetOnce := true.B } })),
@@ -326,6 +331,10 @@ class HandheldNes extends Module with Core {
   // ROM / BIOS / EEPROM Loader
   //////////////////////////////////
   val romLoader = Module(new NesRomLoader)
+  val pendingBiosCopy = RegInit(false.B)
+  val pendingEepromLoad = RegInit(false.B)
+  val pendingTrainer = RegInit(false.B)
+  val bootPreparing = romLoader.io.busy || pendingBiosCopy || pendingEepromLoad || pendingTrainer
   romLoader.io.start := false.B
   romLoader.io.op := NesRomLoader.Op.none
   romLoader.io.romSize := romFileSize
@@ -342,6 +351,7 @@ class HandheldNes extends Module with Core {
 
   val core = Module(new NesCore)
   core.clk := nesClock
+  bootTraceWire := core.boot_trace_out
 
   val mapperFlags = core.mapper_flags_out
   // Auto region detection (matches NES.sv lines 188-197):
@@ -356,7 +366,8 @@ class HandheldNes extends Module with Core {
   val sysTypeChanged = oldSysType =/= effSysType
   val regionPal = effSysType === 1.U
 
-  val hostReset = reset.asBool || regCoreReset || regCoreResetOnce || !memoryReady || romLoader.io.busy || sysTypeChanged
+  val hostReset = reset.asBool || regCoreReset || regCoreResetOnce || !memoryReady ||
+    bootPreparing || romLoader.io.error || sysTypeChanged
   core.reset_nes := hostReset
   core.cold_reset := romLoader.io.loaderDownloading || romLoader.io.loaderReset
   // NES has its own cycle-exact pausecore mechanism (freezes CPU/APU/PPU at a
@@ -378,6 +389,7 @@ class HandheldNes extends Module with Core {
 
   // GameLoader & EEPROM wiring
   core.loader_reset := romLoader.io.loaderReset
+  core.loader_file_size := romFileSize
   core.loader_downloading := romLoader.io.loaderDownloading
   core.loader_filetype := romLoader.io.loaderFiletype
   core.loader_indata := romLoader.io.loaderIndata
@@ -391,6 +403,9 @@ class HandheldNes extends Module with Core {
   romLoader.io.loaderPrgSize := core.loader_prg_size
   romLoader.io.loaderChrSize := core.loader_chr_size
   romLoader.io.loaderExtraSize := core.loader_extra_size
+  romLoader.io.loaderCartHeaderOk := core.loader_cart_header_ok
+  bootInfoWire := Cat(regCoreFocus, core.hold_reset_out, hostReset, bootPreparing,
+    romLoader.io.busy, romLoader.io.error, romLoader.io.cartHeaderAccepted, romLoader.io.streamBytesRemaining)
 
   core.eeprom_clk := clk1x
   core.eeprom_addr := romLoader.io.eepromAddr
@@ -688,9 +703,11 @@ class HandheldNes extends Module with Core {
     entries = regCommandHost.zipWithIndex.map { case (reg, i) => (0x0000 + (4 * i) -> RegisterMap.Entry.rw(reg)) }
   )
 
-  val pendingBiosCopy = RegInit(false.B)
-  val pendingEepromLoad = RegInit(false.B)
-  val setupReady = regCoreSetup && memoryReady && !romLoader.io.busy && !pendingBiosCopy && !pendingEepromLoad
+  // Stock firmware only waits 100 ms for setup. A validated iNES image
+  // can accept CORE_RUN now, but hostReset delays CPU release through the
+  // copy and all deferred BIOS/trainer/EEPROM work. Keep FDS/NSF semantics.
+  val setupReady = regCoreSetup && memoryReady && !romLoader.io.error &&
+    (romLoader.io.cartHeaderAccepted || !bootPreparing)
 
   // Save file size (matching NES.sv lines 1264-1268):
   // - Vs. System / EEPROM: 2 KiB
@@ -700,6 +717,7 @@ class HandheldNes extends Module with Core {
   val vsMode = effSysType === 3.U
   val prgNvram = mapperFlags(34, 31)
   val hasBattery = mapperFlags(25)
+  romLoader.io.preserveTrainerRam := hasBattery && saveLoaded
   val hasAnySave = hasBattery || vsMode || romLoader.io.isFds || core.bram_override_out
   val fdsSaveSize = ((romFileSize + 511.U) & (~511.U(25.W))).min(0x4_0000.U)
   val nvramSaveSize = (64.U(25.W) << prgNvram)(24, 0).min(0x4_0000.U)
@@ -718,9 +736,9 @@ class HandheldNes extends Module with Core {
     readWait := readWait + 1.U
   }
 
-  // Deferred post-ROM setup steps (run once loadRom completes, before setupReady rises):
+  // Deferred post-ROM setup steps (run once loadRom completes, before CPU release):
   // - copyFdsBios if fds_bios.bin arrived after/during an FDS ROM load
-  // - loadEeprom if a Mapper 16/159 save was loaded
+  // - Mapper 16/159 同步 EEPROM，再按需加载 Trainer
   val waitingEepromSave = RegInit(false.B)
   when (!romLoader.io.busy && !waitingEepromSave) {
     when (pendingBiosCopy) {
@@ -735,10 +753,17 @@ class HandheldNes extends Module with Core {
         romLoader.io.start := true.B
         romLoader.io.op := NesRomLoader.Op.loadEeprom
       }
+    } .elsewhen (pendingTrainer) {
+      pendingTrainer := false.B
+      when (romLoader.io.hasTrainer && !romLoader.io.error) {
+        romLoader.io.start := true.B
+        romLoader.io.op := NesRomLoader.Op.loadTrainer
+      }
     }
   }
 
   val pendingSaveReadSize = RegInit(0.U(32.W))
+  val waitingSaveUpload = RegInit(false.B)
 
   io.host.commandHost.busy := commandHostState === CommandState.busy ||
     (io.host.commandHost.request && commandHostState === CommandState.idle && holdRead)
@@ -756,8 +781,10 @@ class HandheldNes extends Module with Core {
       commandHostState := CommandState.done
 
       when (command === HostV0.CommandGetStatus.U) {
-        when (setupReady) {
-          regCommandHost(0) := Mux(regCoreReset, HostV0.StatusCoreHalt.U, HostV0.StatusCoreRun.U)
+        when (romLoader.io.error && !romLoader.io.busy) {
+          commandHostState := CommandState.error
+        } .elsewhen (setupReady) {
+          regCommandHost(0) := Mux(regCoreReset || bootPreparing, HostV0.StatusCoreHalt.U, HostV0.StatusCoreRun.U)
         } .otherwise {
           regCommandHost(0) := HostV0.StatusSetup.U
         }
@@ -769,8 +796,8 @@ class HandheldNes extends Module with Core {
           commandHostState := CommandState.error
         } .otherwise {
           regCoreSetup := true.B
-          // Always sync EEPROM BRAM from 0x3C0000 for Mapper 16/159 (copies the
-          // loaded .sav if present, or the freshly zeroed CARTRAM otherwise).
+          pendingTrainer := true.B
+          // 无存档时也要把已清零的 CARTRAM 同步到 EEPROM。
           pendingEepromLoad := true.B
         }
       } .elsewhen (command === HostV0.CommandCoreRun.U) {
@@ -780,16 +807,20 @@ class HandheldNes extends Module with Core {
       } .elsewhen (command === HostV0.CommandNotifyFocus.U) {
         regCoreFocus := regCommandHost(1)(0)
       } .elsewhen (command === HostV0.CommandFileWriteStart.U) {
-        // FILE_WRITE_START has SETUP_TIMEOUT (100 ms). Wait for SDRAM init, and
-        // before writing Save (0x3C0000) wait for any in-progress ROM/FDS load so
-        // an FDS disk image finishes writing 0x3C0000 before .sav overlays it.
-        when (!memoryReady || (fileId === FileId.Save.U && romLoader.io.busy)) {
+        // The firmware times out after 100 ms. For iNES/NSF, ROM and Save
+        // occupy disjoint SDRAM ranges: do not wait for the full ROM copy.
+        // FDS does overlap the Save window, so keep its disk-before-save order.
+        val isSave = fileId === FileId.Save.U
+        when (!memoryReady || (isSave && romLoader.io.saveUploadConflict)) {
+          waitingSaveUpload := isSave
           commandHostState := CommandState.busy
         }
         when (fileId === FileId.Rom.U) {
           saveDirty := false.B
+          saveLoaded := false.B
           pendingBiosCopy := false.B
           pendingEepromLoad := false.B
+          pendingTrainer := false.B
         }
         for (slot <- 0 until SaveState.Slots) {
           when (fileId === (FileId.State1 + slot).U) {
@@ -811,6 +842,7 @@ class HandheldNes extends Module with Core {
             pendingBiosCopy := true.B
           }
         } .elsewhen (fileId === FileId.Save.U) {
+          saveLoaded := loaded
           saveDirty := false.B
         }
         for (slot <- 0 until SaveState.Slots) {
@@ -847,7 +879,9 @@ class HandheldNes extends Module with Core {
         commandHostState := CommandState.error
       }
     } .elsewhen (commandHostState === CommandState.busy) {
-      when (memoryReady && !romLoader.io.busy) {
+      val workPending = Mux(waitingEepromSave, romLoader.io.busy,
+        waitingSaveUpload && romLoader.io.saveUploadConflict)
+      when (memoryReady && !workPending) {
         when (waitingEepromSave) {
           regCommandHost(0) := pendingSaveReadSize
           waitingEepromSave := false.B
@@ -857,6 +891,7 @@ class HandheldNes extends Module with Core {
     }
   } .otherwise {
     commandHostState := CommandState.idle
+    waitingSaveUpload := false.B
   }
   io.host.commandCore.request := false.B
 

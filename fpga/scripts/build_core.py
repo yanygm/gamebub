@@ -142,6 +142,7 @@ CORE_FILES: dict[str, list[str | dict]] = {
         f"{NES_ROOT}/rtl/statemanager.vhd",
         f"{NES_ROOT}/rtl/savestates.vhd",
         f"{NES_ROOT}/rtl/regs_savestates.sv",
+        f"{NES_ROOT}/rtl/nes_boot_trace.sv",
         f"{NES_ROOT}/rtl/iir_filter.v",
         f"{NES_ROOT}/rtl/nsf_rom.v",
         f"{NES_ROOT}/rtl/EEPROM_24C0x.sv",

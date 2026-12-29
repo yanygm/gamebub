@@ -101,18 +101,18 @@ component ControlsPage inherits Rectangle {
         height: self.min-height;
 
         Text {
-            text: step == 0 ? "Press to Confirm"
-                : step == 1 ? "Press to go Back"
-                : step == 2 ? "Press to open Power menu"
-                : step == 3 ? "Press to go Home"
-                : step == 4 ? "Press to adjust volume"
-                : step == 5 ? "Press Home + Volume to adjust brightness"
+            text: step == 0 ? "按下以确认"
+                : step == 1 ? "按下以返回"
+                : step == 2 ? "按下以打开电源菜单"
+                : step == 3 ? "按下以返回主菜单"
+                : step == 4 ? "按下以调节音量"
+                : step == 5 ? "同时按下 Home + 音量键以调节亮度"
                 : "";
         }
     }
 
     ControlHint {
-        label: "Continue";
+        label: "继续";
         button: "a";
         x: root.width - self.width - 8px;
         y: root.height - self.height - 8px;
@@ -126,7 +126,7 @@ component LegalPage inherits Rectangle {
         spacing: 2px;
 
         Text {
-            text: "Legal & Regulatory Information";
+            text: "法律与合规信息";
             font-weight: 800;
         }
 
@@ -140,7 +140,7 @@ component LegalPage inherits Rectangle {
 
                 Text {
                     width: 100%;
-                    text: "Game Bub™ is a trademark of Second Bedroom LLC. All rights reserved. All other trademarks are the property of their respective owners.\n\nGame Bub is open-source: the software is licensed under GPLv3, and the hardware and gateware is licensed under CERN-OHL-S.\nSource code is available on the Game Bub website: gamebub.net\n\nGame Bub is built on top of numerous open-source libraries and components. For a complete listing including licenses, please see the User Guide at docs.gamebub.net. \n\nPlease note that while Game Bub is designed to be open and extensible, unofficial modifications to the hardware or software are performed at your own risk. Such changes may cause the device to behave in unintended ways, void your legal authority to operate the equipment, or lead to permanent hardware damage. The manufacturer’s warranty does not cover damage due to unofficial modifications.\n\nManufacturer: Second Bedroom LLC\nContact: support@gamebub.net\nProduct Model: BUB-HANDHELD-01\nContains FCC ID: 2AC7Z-ESPS3MINI1\n\nThis device complies with part 15 of the FCC Rules. Operation is subject to the following two conditions: (1) this device may not cause harmful interference, and (2) this device must accept any interference received, including interference that may cause undesired operation.\n\nThis device complies with all essential requirements of the CE directives 2011/65/EU (RoHS), 2014/53/EU (RED), and 2023/1542/EU (BATTERY).\n\nPlease carefully read the printed safety information and regulatory compliance information included with the device in order to understand how to operate this device safely.";
+                    text: "Game Bub™ 是 Second Bedroom LLC 的商标。保留所有权利。其他所有商标归各自所有者所有。\n\nGame Bub 为开源产品：软件采用 GPLv3 许可，硬件与门级逻辑采用 CERN-OHL-S 许可。\n源代码可在 Game Bub 网站获取：gamebub.net\n\nGame Bub 基于众多开源库与组件构建。完整清单及许可信息请参阅 docs.gamebub.net 上的用户指南。\n\n请注意，尽管 Game Bub 设计为开放且可扩展，对硬件或软件进行非官方修改的风险由您自行承担。此类修改可能导致设备出现意外行为、使您失去合法操作设备的权利，或造成永久性硬件损坏。制造商保修不涵盖因非官方修改造成的损坏。\n\n制造商：Second Bedroom LLC\n联系方式：support@gamebub.net\n产品型号：BUB-HANDHELD-01\n包含 FCC ID：2AC7Z-ESPS3MINI1\n\n本设备符合 FCC 规则第 15 部分。操作须满足以下两个条件：(1) 本设备不得造成有害干扰；(2) 本设备必须承受收到的任何干扰，包括可能导致意外操作的干扰。\n\n本设备符合 CE 指令 2011/65/EU (RoHS)、2014/53/EU (RED) 和 2023/1542/EU (BATTERY) 的所有基本要求。\n\n请仔细阅读设备随附的印刷安全信息与合规信息，以了解如何安全操作本设备。";
                     wrap: word-wrap;
                 }
 
@@ -178,12 +178,12 @@ component LegalPage inherits Rectangle {
             alignment: space-between;
 
             ControlHint {
-                label: "Scroll";
+                label: "滚动";
                 button: "dpad-down";
             }
 
             ControlHint {
-                label: "Continue";
+                label: "继续";
                 button: "a";
                 enabled: i-view.is-scroll-at-end;
             }
@@ -219,7 +219,7 @@ export component SetupScreen inherits ScreenBase {
                 root.focus();
             }
             ControlHint {
-                label: "Begin Tutorial";
+                label: "开始教程";
                 button: "a";
                 y: root.height - self.height - 8px;
             }
@@ -247,7 +247,7 @@ export component SetupScreen inherits ScreenBase {
             }
 
             Text {
-                text: "Read the full user guide at";
+                text: "完整用户指南请访问";
                 horizontal-alignment: center;
                 y: 50px;
             }
@@ -260,7 +260,7 @@ export component SetupScreen inherits ScreenBase {
             }
 
             Text {
-                text: "Check for software updates at";
+                text: "软件更新请访问";
                 horizontal-alignment: center;
                 y: 120px;
             }
@@ -273,7 +273,7 @@ export component SetupScreen inherits ScreenBase {
             }
 
             ControlHint {
-                label: "Exit Setup";
+                label: "退出设置";
                 button: "home";
                 y: root.height - self.height - 8px;
             }

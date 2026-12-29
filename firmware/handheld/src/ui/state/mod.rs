@@ -150,7 +150,7 @@ impl UiState {
 
                 if last_fw.is_some() {
                     let notification = notifications::Notification::new_long(format!(
-                        "Firmware updated to {}",
+                        "固件已更新至 {}",
                         env!("CARGO_PKG_VERSION")
                     ));
                     self.queue_notification(state, notification);

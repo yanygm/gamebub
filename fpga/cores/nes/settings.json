@@ -214,14 +214,17 @@
     },
     {
       "id": 11,
-      "label": "Mask Type",
-      "address": "0x28",
-      "mask": "0xFFFFFFEF",
-      "default": "0x10",
+      "label": "Pixel Perfect Zoom",
+      "address": "0x2C",
+      "mask": "0xFFFFFFC7",
+      "default": 0,
       "type": "list",
       "items": [
-        { "label": "RGB Stripes", "value": 0 },
-        { "label": "Magenta/Green", "value": "0x10" }
+        { "label": "Off", "value": 0 },
+        { "label": "1x (256x240)", "value": "0x08" },
+        { "label": "2x (512x480)", "value": "0x10" },
+        { "label": "3x (crop)", "value": "0x18" },
+        { "label": "4x (crop)", "value": "0x20" }
       ]
     }
   ]

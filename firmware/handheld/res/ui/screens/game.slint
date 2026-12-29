@@ -56,8 +56,8 @@ export component GameScreen inherits ScreenBase {
     // Choosing another disc.
     private property <bool> file-select-open: false;
     private property <[string]> menu-items: Backend.game-can-change-disc
-        ? ["Return", "Settings >", "Change Disc", "Reset", "Exit Core"]
-        : ["Return", "Settings >", "Reset", "Exit Core"];
+        ? ["返回", "设置 >", "更换光盘", "重置", "退出核心"]
+        : ["返回", "设置 >", "重置", "退出核心"];
     forward-focus: i-focus-scope;
 
     // /** todo: dev remove */
@@ -140,18 +140,18 @@ export component GameScreen inherits ScreenBase {
                 alignment: start;
                 items: root.menu-items;
                 on-selected(item) => {
-                    if (root.menu-items[item] == "Return") {
+                    if (root.menu-items[item] == "返回") {
                         root.set-menu-open(false);
-                    } else if (root.menu-items[item] == "Settings >") {
+                    } else if (root.menu-items[item] == "设置 >") {
                         Backend.game-settings-load();
                         root.settings-open = true;
-                    } else if (root.menu-items[item] == "Change Disc") {
+                    } else if (root.menu-items[item] == "更换光盘") {
                         root.file-select-open = true;
                         Backend.game-change-disc();
-                    } else if (root.menu-items[item] == "Reset") {
+                    } else if (root.menu-items[item] == "重置") {
                         Backend.game-reset();
                         set-menu-open(false);
-                    } else if (root.menu-items[item] == "Exit Core") {
+                    } else if (root.menu-items[item] == "退出核心") {
                         Backend.game-exit();
                     }
                 }
@@ -221,7 +221,7 @@ export component GameScreen inherits ScreenBase {
                 spacing: 4px;
                 i-text := Text {
                     horizontal-alignment: center;
-                    text: "Loading...";
+                    text: "加载中...";
                 }
 
                 Rectangle {

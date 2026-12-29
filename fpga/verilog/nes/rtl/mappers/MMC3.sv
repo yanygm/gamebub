@@ -336,6 +336,7 @@ module MMC3 (
 	input [13:0] chr_ain_o,
 	input        m2_inv,
 	input        paused,
+	input [7:0]  m198_last_bank,
 	// savestates              
 	input       [63:0]  SaveStateBus_Din,
 	input       [ 9:0]  SaveStateBus_Adr,
@@ -388,6 +389,17 @@ reg [2:0] m45_index;      // Mapper 45 register index (0-3, wraps)
 wire m45_locked = m45_reg[3][6]; // Mapper 45 lock bit (D6, per Nintendulator)
 reg [7:0] m52_reg;        // Mapper 52 outer bank register
 wire m52_locked = m52_reg[7]; // Mapper 52 lock bit (D7)
+// MMC3 variants also use m268_reg for their mutually exclusive state.
+// The mapper ID is not yet valid while enable is low, so encode nonzero
+// power-on values relative to zero rather than testing flags during reset.
+function automatic [7:0] m199_default(input [1:0] index);
+	case (index)
+		0: m199_default = 8'hFE;
+		1: m199_default = 8'hFF;
+		2: m199_default = 8'h01;
+		3: m199_default = 8'h03;
+	endcase
+endfunction
 
 // The alternative behavior has slightly different IRQ counter semantics.
 wire mmc3_alt_behavior = acclaim;
@@ -422,6 +434,11 @@ wire mapper268 = ({flags[20:17],flags[7:0]} == 268); // Coolboy/Mindkids; Note: 
 wire mapper268_5k = (flags[24:21] == 1);
 wire mapper45 = (flags[7:0] == 45);    // Super 1000000-in-1 multicart
 wire mapper52 = (flags[7:0] == 52);    // Mario Party 7-in-1 multicart
+wire mapper115 = flags[7:0] == 115 || flags[7:0] == 248; // Bao Qing Tian: legacy iNES 248
+wire mapper198 = (flags[7:0] == 198);  // HK 吞食天地2: PRG bank high bit via $8001 data
+wire mapper199 = (flags[7:0] == 199);  // Waixing FS309: $8000.3 extended regs
+wire mapper245 = (flags[7:0] == 245);  // Waixing F003: R0 D1 selects PRG A19
+wire mapper249 = (flags[7:0] == 249);  // T9552: $5000 PRG/CHR bank scramble
 wire oversized = mapper268 || mapper45 || mapper52 || (flags[10:9] == 3); // If prg size in header is >= 1MB (prg_size==6 or 7) must be some way to access it. Allow oversize mmc3
 wire gnrom;
 wire lockout;
@@ -436,7 +453,7 @@ reg [3:0] mapper189_prgsel;
 wire [7:0] new_counter = (counter == 0 || irq_reload) ? irq_latch : counter - 1'd1;
 reg [3:0] a12_ctr;
 wire irq_support = !DxROM && !mapper33 && !mapper95 && !mapper88 && !mapper154 && !mapper76
-	&& !mapper80 && !mapper82 && !mapper207 && !mapper112; //82,207 not needed
+	&& !mapper80 && !mapper82 && !mapper207 && !mapper112;
 wire prg_invert_support = (irq_support && !mapper48);
 wire chr_invert_support = (irq_support && !mapper48) || mapper82;
 wire regs_7e = mapper80 || mapper82 || mapper207;
@@ -469,6 +486,7 @@ if (~enable) begin
 	{m45_reg[0],m45_reg[1],m45_reg[2],m45_reg[3]} <= {8'h00, 8'h00, 8'h0F, 8'h00}; // reg[2]=0x0F per NRS
 	m45_index <= 0;
 	m52_reg <= 0;
+	{chr_bank_0_0, chr_bank_1_0} <= 0;
 end else if (SaveStateBus_load) begin
 	irq_reg            <= SS_MAP1[ 6: 0];
 	bank_select        <= SS_MAP1[ 9: 7];
@@ -509,14 +527,27 @@ end else if (SaveStateBus_load) begin
 	m268_reg[5]        <= SS_MAP3[47:40];
 	chr_bank_0_0       <= SS_MAP1[   48];
 	chr_bank_1_0       <= SS_MAP1[   49];
+	// Mapper 249's $5000 scramble enable (bit1) in the free top bit.
+	if (mapper249) m268_reg[4][1] <= SS_MAP1[63];
 end else begin
 	if (ce) begin // M2
 		if (!regs_7e && prg_write && prg_ain[15]) begin
 			if (!mapper33 && !mapper48 && !mapper112) begin
 				casez({prg_ain[14:13], prg_reg_odd})
-					3'b00_0: {chr_a12_invert, prg_rom_bank_mode, ram6_enabled, bank_select} <= {prg_din[7:5], prg_din[2:0]}; // Bank select ($8000-$9FFE, even)
+					3'b00_0: begin
+						{chr_a12_invert, prg_rom_bank_mode, ram6_enabled, bank_select} <= {prg_din[7:5], prg_din[2:0]}; // Bank select ($8000-$9FFE, even)
+						// Mapper 199 uses $8000 bit3 to select extended registers; bit3 is
+						// otherwise unused by MMC3, park it in the (mutually exclusive) m268_reg[5][0].
+						if (mapper199) m268_reg[5][0] <= prg_din[3];
+					end
 					3'b00_1: begin // Bank data ($8001-$9FFF, odd)
-						case (bank_select)
+						if (mapper199 && m268_reg[5][0]) begin
+							// FS309: $8000 bit3 selects 4 extended registers.
+							m268_reg[{1'b0, bank_select[1:0]}] <= prg_din ^ m199_default(bank_select[1:0]);
+						end else if (mapper198 && bank_select >= 3'd6) begin
+							m268_reg[{2'b00, bank_select[0]}] <=
+								(prg_din & (prg_din >= 8'h40 ? 8'h4F : 8'h3F)) ^ {7'd0, bank_select[0]};
+						end else case (bank_select)
 							0: {chr_bank_0,chr_bank_0_0} <= {1'b0,prg_din};  // Select 2 KB CHR bank at PPU $0000-$07FF (or $1000-$17FF);
 							1: {chr_bank_1,chr_bank_1_0} <= {1'b0,prg_din};  // Select 2 KB CHR bank at PPU $0800-$0FFF (or $1800-$1FFF);
 							2: chr_bank_2 <= prg_din;       // Select 1 KB CHR bank at PPU $1000-$13FF (or $0000-$03FF);
@@ -527,7 +558,10 @@ end else begin
 							7: prg_bank_1 <= prg_din;       // Select 8 KB PRG ROM bank at $A000-$BFFF
 						endcase
 					end
-					3'b01_0: if (!mapper208) mirroring <= !prg_din[0];  // Mirroring ($A000-$BFFE, even)
+					3'b01_0: begin
+						if (mapper199) m268_reg[5][2:1] <= prg_din[1:0]; // FS309: V/H/ScreenA/ScreenB
+						else if (!mapper208) mirroring <= !prg_din[0];  // Mirroring ($A000-$BFFE, even)
+					end
 					3'b01_1: {ram_enable, ram_protect, ram6_enable, ram6_protect} <= {{4{prg_din[7]}},{4{prg_din[6]}}, prg_din[5:4]}; // PRG RAM protect ($A001-$BFFF, odd)
 					3'b10_0: irq_latch <= prg_din;                      // IRQ latch ($C000-$DFFE, even)
 					3'b10_1: irq_reload <= 1;                           // IRQ reload ($C001-$DFFF, odd)
@@ -602,6 +636,15 @@ end else begin
 			endcase
 		end
 	
+		// Mapper 249 (T9552): $5000 enables a bit-scramble of PRG/CHR banks.
+		if (mapper249 && prg_write && prg_ain[15:12] == 4'h5 && prg_ain[11:0] == 12'h000)
+			m268_reg[4][1] <= prg_din[1];
+		if (mapper115 && prg_write && prg_ain >= 16'h4100 && prg_ain < 16'h8000) begin
+			if (prg_ain == 16'h5080) m268_reg[2] <= prg_din;
+			else if (prg_ain[0]) m268_reg[1][0] <= prg_din[0];
+			else m268_reg[0] <= prg_din;
+		end
+
 		if (mapper268 && prg_write && ({mapper268_5k,prg_ain[15:12]}==5'h6 || {mapper268_5k,prg_ain[15:12]}==5'h15)) begin
 			if (prg_ain[2:0]==3'h2) begin
 				m268_reg[2][3:0] <= prg_din[3:0];
@@ -709,7 +752,7 @@ assign SS_MAP1_BACK[38:35] = ram_protect;
 assign SS_MAP1_BACK[46:39] = chr_bank_0;
 assign SS_MAP1_BACK[54:47] = chr_bank_1;
 assign SS_MAP1_BACK[62:55] = chr_bank_2;
-assign SS_MAP1_BACK[   63] = 1'b0; // free to be used
+assign SS_MAP1_BACK[   63] = mapper249 && m268_reg[4][1]; // scramble enable
 
 assign SS_MAP2_BACK[ 7: 0] = chr_bank_3;
 assign SS_MAP2_BACK[15: 8] = chr_bank_4;
@@ -764,7 +807,42 @@ always @* begin
 	if (mapper205) prgsel[7:4] = {2'b00, mapper37_multicart[1], mapper37_multicart[0] | (prgsel[4] & !mapper37_multicart[1])};
 
 	if (mapper189 || mapper208) prgsel = {2'b00,mapper189_prgsel,prg_ain[14:13]};
-	if (!oversized) prgsel[7:6] = 2'b00;
+	if (!oversized && !(mapper249 && m268_reg[4][1] &&
+			(prg_ain[14:13] == 2'b11 || prg_ain[14:13] == (prg_rom_bank_mode ? 2'b00 : 2'b10))))
+		prgsel[7:6] = 2'b00;
+
+	// Mapper 198's four physical slots do not follow MMC3 PRG inversion.
+	if (mapper198) begin
+		case (prg_ain[14:13])
+			2'b00: prgsel = m268_reg[0];
+			2'b01: prgsel = m268_reg[1] ^ 8'h01;
+			2'b10: prgsel = m198_last_bank - 8'd1;
+			2'b11: prgsel = m198_last_bank;
+		endcase
+	end
+
+	if (mapper115 && m268_reg[0][7])
+		prgsel = {3'b000, m268_reg[0][3:1],
+			(m268_reg[0][5] ? prg_ain[14] : m268_reg[0][0]), prg_ain[13]};
+
+	// Mapper 199 (FS309): $C000/$E000 slots come from the extended registers.
+	if (mapper199) begin
+		case (prg_ain[14:13])
+			2'b10: prgsel = m268_reg[0] ^ m199_default(0);
+			2'b11: prgsel = m268_reg[1] ^ m199_default(1);
+			default: ;
+		endcase
+	end
+	// Mapper 245: the bit selects the 512 KiB block for all four slots.
+	if (mapper245) prgsel[7:6] = {1'b0, chr_bank_0[0]};
+	// Mapper 249 (T9552): optional PRG bank bit scramble ($5000 bit1).
+	if (mapper249 && m268_reg[4][1]) begin
+		if (prgsel < 8'h20)
+			prgsel = (prgsel & 8'h01) | ((prgsel >> 3) & 8'h02) | ((prgsel >> 1) & 8'h04) | ((prgsel << 2) & 8'h18);
+		else
+			prgsel = ((prgsel - 8'h20) & 8'h03) | (((prgsel - 8'h20) >> 1) & 8'h04) | (((prgsel - 8'h20) >> 4) & 8'h08)
+			       | (((prgsel - 8'h20) >> 2) & 8'h10) | (((prgsel - 8'h20) << 3) & 8'h20) | (((prgsel - 8'h20) << 2) & 8'hC0);
+	end
 end
 
 // The CHR bank to load. Each increment here is 1kb. So valid values are 0..255.
@@ -793,6 +871,29 @@ always @* begin
 			2'b11: chrsel = {chr_bank_5, chr_ain[10]};
 		endcase
 	end
+
+	if (mapper198 && flags[15] &&
+		{chr_bank_0, chr_bank_0_0, chr_bank_1, chr_bank_1_0, chr_bank_2, chr_bank_3, chr_bank_4, chr_bank_5} == 0)
+		chrsel = {6'b0, chr_ain[12:10]};
+
+	if (mapper199 && !chr_ain[12]) begin
+		case (chr_ain[11:10])
+			2'd0: chrsel = {chr_bank_0, chr_bank_0_0};
+			2'd1: chrsel = {1'b0, m268_reg[2] ^ m199_default(2)};
+			2'd2: chrsel = {chr_bank_1, chr_bank_1_0};
+			2'd3: chrsel = {1'b0, m268_reg[3] ^ m199_default(3)};
+		endcase
+	end
+	if (mapper115) chrsel[8] = m268_reg[1][0];
+
+	// Mapper 245 uses normal banking for CHR ROM; for CHR RAM only the
+	// 4 KiB half can be swapped with MMC3's CHR mode bit.
+	if (mapper245 && flags[15]) chrsel = {6'b0, use_chr_ain_12, chr_ain[11:10]};
+
+	// Mapper 249 (T9552): optional CHR bank bit scramble ($5000 bit1).
+	if (mapper249 && m268_reg[4][1])
+		chrsel = (chrsel & 9'h003) | ((chrsel >> 1) & 9'h004) | ((chrsel >> 4) & 9'h008)
+		       | ((chrsel >> 2) & 9'h010) | ((chrsel << 3) & 9'h020) | ((chrsel << 2) & 9'h0C0);
 end
 
 // Read from mapper
@@ -800,6 +901,8 @@ always @* begin
 	prg_bus_write = 1'b1;
 	if (!prg_write && mapper208 && prg_ain[15:11] == 5'b01011) begin // 5800
 		prg_dout = m268_reg[{1'b0,prg_ain[1:0]}]; // Warning 10027 suppressed: index is correctly constrained to 0-3
+	end else if (prg_read && mapper115 && prg_ain[15:12] == 4'h5) begin
+		prg_dout = m268_reg[2];
 	end else begin
 		prg_dout = 8'hFF; // By default open bus.
 		prg_bus_write = 0;
@@ -871,6 +974,7 @@ wire chr_ram_cs =
 		mapper192             ? chrsel[7:2]==6'b000010  :
 		mapper194             ? chrsel[7:1]==7'b0000000 :
 		mapper195             ? chrsel[7:2]==6'b000000  :
+		mapper199             ? chrsel < 9'd8          :
 		flags[15];
 
 assign chr_allow = chr_ram_cs | (four_screen_mirroring & chr_ain[13]);
@@ -882,7 +986,8 @@ assign chr_aout =
 		(mapper192 & chr_ram_cs)             ? {10'b11_1111_1111,  chrsel[1:0], chr_ain[9:0]} :   // 4kb CHR-RAM
 		(mapper194 & chr_ram_cs)             ? {11'b11_1111_1111_1,chrsel[0],   chr_ain[9:0]} :   // 2kb CHR-RAM
 		(mapper195 & chr_ram_cs)             ? {10'b11_1111_1111,  chrsel[1:0], chr_ain[9:0]} :   // 4kb CHR-RAM
-		(m268_chr_ram)                       ? {11'b11_1111_1111_1,            chr_ain[10:0]} :   // 2kb CHR-RAM
+		(mapper199 & chr_ram_cs)             ? {9'b11_1111_111,    chrsel[2:0], chr_ain[9:0]} :   // 8kb CHR-RAM
+		(mapper268 & m268_chr_ram)           ? {11'b11_1111_1111_1,            chr_ain[10:0]} :   // 2kb CHR-RAM
 		(mapper268)                          ? {4'b10_00,              map268c, chr_ain[9:0]} :   // Mapper 268 override
 		(mapper45 & flags[15])               ? {9'b11_1111_111, chr_ain[12:0]} : // Mapper 45 unbanked 8KB CHR-RAM
 		(mapper45)                           ? {2'b10, m45_reg[2][5:4], m45_chr_final, chr_ain[9:0]} : // Mapper 45 CHR-ROM
@@ -894,14 +999,20 @@ assign chr_aout =
 // Waixing originals/translations (e.g. Kyattou Ninden Teyandee (Ch))
 // use it as work RAM and freeze without it.
 wire ram_a13_195 = mapper195 && (prg_ain[15:12] == 4'h5);
+wire ram_198 = mapper198 && (prg_ain[15:12] == 4'h5 ||
+	(!flags[25] && prg_ain[15:13] == 3'b011));
 wire ram_a13 = (mapper268 && m268_reg[3][5] && (prg_ain[15:12] == 4'h5)) || ram_a13_195;
-assign prg_is_ram = ram_a13_195
+assign prg_is_ram = ram_198 || ram_a13_195
 					|| ((ram_a13 || (prg_ain[15:13] == 3'b011) && ((prg_ain[12:8] == 5'b1_1111) | ~internal_128)) //(>= 'h6000 && < 'h8000) && (==7Fxx or external_ram)
 					&& ((ram_enable_a && !(ram_protect_a && prg_write)) || no_prot)); // better slacks if set ram_enable and ram_protect registers for no_prot?
-assign prg_allow = prg_ain[15] && !prg_write || (prg_is_ram && !mapper47 && !mapper208);
+assign prg_allow = prg_ain[15] && !prg_write || (prg_is_ram && !mapper47 && !mapper208 && !mapper115);
 wire [21:0] prg_ram = {8'b11_1100_00, ram_a13, internal_128 ? 6'b000000 : MMC6 ? {3'b000, prg_ain[9:7]} : prg_ain[12:7], prg_ain[6:0]};
-assign prg_aout = prg_is_ram  && !mapper47 && !mapper208 && !DxROM && !mapper95 && !mapper88 ? prg_ram : prg_aout_tmp;
-assign vram_a10 = TxSROM ? chrsel[7] :              // TxSROM do not support mirroring
+assign prg_aout = ram_198 ? {9'b11_1100_00_1, 1'b0, prg_ain[11:0]} :
+	prg_is_ram && !mapper47 && !mapper208 && !DxROM && !mapper95 && !mapper88 ? prg_ram : prg_aout_tmp;
+assign vram_a10 = mapper199 ? (m268_reg[5][2:1] == 2'b00 ? chr_ain[10] :   // vertical
+					m268_reg[5][2:1] == 2'b01 ? chr_ain[11] :               // horizontal
+					~m268_reg[5][1]) :                                      // single screen A/B
+					TxSROM ? chrsel[7] :              // TxSROM do not support mirroring
 					mapper95 ? chrsel[5] :          // mapper95 does not support mirroring
 					mapper154 ? mirroring :         // mapper154 does not support mirroring
 					mapper207 ? chrsel[7] :         // mapper207 does not support mirroring
@@ -1270,4 +1381,3 @@ assign vram_a10 = flags[14] ? chr_ain[10] : chr_ain[11];
 assign vram_ce = chr_ain[13];
 
 endmodule
-

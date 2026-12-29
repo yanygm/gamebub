@@ -22,6 +22,8 @@
     { "label": "SDRAM row hits", "address": "0x1008" },
     { "label": "SDRAM row conflicts", "address": "0x100C" },
     { "label": "mapper info", "address": "0x1010" },
+    { "label": "ROM boot status", "address": "0x1014" },
+    { "label": "CPU boot trace", "address": "0x1018" },
     { "label": "save states", "address": "0x14" }
   ]
 }

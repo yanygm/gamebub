@@ -41,6 +41,7 @@ class NesCore extends ExtModule {
 
   // GameLoader interface
   val loader_reset = IO(Input(Bool()))
+  val loader_file_size = IO(Input(UInt(25.W)))
   val loader_downloading = IO(Input(Bool()))
   val loader_filetype = IO(Input(UInt(4.W)))
   val loader_indata = IO(Input(UInt(8.W)))
@@ -52,6 +53,8 @@ class NesCore extends ExtModule {
   val loader_busy = IO(Output(Bool()))
   val loader_done = IO(Output(Bool()))
   val loader_error = IO(Output(Bool()))
+  val loader_cart_header_ok = IO(Output(Bool()))
+  val boot_trace_out = IO(Output(UInt(32.W)))
   val loader_prg_size = IO(Output(UInt(22.W)))
   val loader_chr_size = IO(Output(UInt(22.W)))
   val loader_extra_size = IO(Output(UInt(25.W)))

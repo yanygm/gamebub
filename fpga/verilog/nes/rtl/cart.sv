@@ -90,7 +90,7 @@ wire [2:0] prg_aoute_m413;
 logic [1023:0] me;
 wire [15:0] ss5b_audio, n163_audio, mmc5_audio, fds_audio, vrc7_audio, vrc6_audio;
 wire [7:0] n163_data, mmc5_data, fds_data;
-localparam SAVESTATE_MODULES = 41;
+localparam SAVESTATE_MODULES = 43;
 wire [63:0] SaveStateBus_wired_or[0:SAVESTATE_MODULES-1];
 localparam SAVESTATERAM_MODULES = 4;
 wire [7:0] SaveStateRAM_wired_or[0:SAVESTATERAM_MODULES-1];
@@ -102,6 +102,43 @@ wire vs_prg_ram = vs_mode && (prg_ain[15:13] == 3'b011);
 wire vs_nametable_ram = vs_mode && chr_ain[13];
 wire [21:0] vs_prg_ram_addr = {9'b11_1100_000, 2'b00, prg_ain[10:0]};
 wire [21:0] vs_nametable_ram_addr = {10'b11_1111_1100, chr_ain[11:0]};
+
+wire fk23c_en = me[176];
+wire mapper117_25x_en = me[117] | me[252] | me[253];
+wire [21:0] fk23c_prg, fk23c_chr, m117_25x_prg, m117_25x_chr;
+wire fk23c_prg_allow, fk23c_chr_allow, fk23c_irq, fk23c_a10, fk23c_vram_ce;
+wire m117_25x_prg_allow, m117_25x_chr_allow, m117_25x_irq, m117_25x_a10, m117_25x_vram_ce;
+
+Mapper176 fk23c(
+	.clk(clk), .ce(ce), .m2_inv(cpu_ce), .enable(fk23c_en), .paused(paused),
+	.flags(flags), .prg_ain(prg_ain), .prg_write(prg_write), .prg_din(prg_din),
+	.chr_ain(chr_ain), .chr_ain_o(chr_ain_orig), .prg_aout(fk23c_prg), .chr_aout(fk23c_chr),
+	.prg_allow(fk23c_prg_allow), .chr_allow(fk23c_chr_allow), .irq(fk23c_irq),
+	.vram_a10(fk23c_a10), .vram_ce(fk23c_vram_ce),
+	.SaveStateBus_Din(SaveStateBus_Din), .SaveStateBus_Adr(SaveStateBus_Adr),
+	.SaveStateBus_wren(SaveStateBus_wren), .SaveStateBus_rst(SaveStateBus_rst),
+	.SaveStateBus_load(SaveStateBus_load), .SaveStateBus_Dout(SaveStateBus_wired_or[41])
+);
+Mapper117_25x mapper117_25x(
+	.clk(clk), .ce(ce), .m2_inv(cpu_ce), .enable(mapper117_25x_en), .paused(paused),
+	.flags(flags[31:0]), .prg_ain(prg_ain), .prg_write(prg_write), .prg_din(prg_din),
+	.chr_ain(chr_ain), .chr_ain_o(chr_ain_orig), .chr_write(chr_write),
+	.prg_aout(m117_25x_prg), .chr_aout(m117_25x_chr),
+	.prg_allow(m117_25x_prg_allow), .chr_allow(m117_25x_chr_allow), .irq(m117_25x_irq),
+	.vram_a10(m117_25x_a10), .vram_ce(m117_25x_vram_ce),
+	.SaveStateBus_Din(SaveStateBus_Din), .SaveStateBus_Adr(SaveStateBus_Adr),
+	.SaveStateBus_wren(SaveStateBus_wren), .SaveStateBus_rst(SaveStateBus_rst),
+	.SaveStateBus_load(SaveStateBus_load), .SaveStateBus_Dout(SaveStateBus_wired_or[42])
+);
+assign prg_addr_b    = fk23c_en ? fk23c_prg         : mapper117_25x_en ? m117_25x_prg        : 22'hZ;
+assign chr_addr_b    = fk23c_en ? fk23c_chr         : mapper117_25x_en ? m117_25x_chr        : 22'hZ;
+assign prg_allow_b   = fk23c_en ? fk23c_prg_allow   : mapper117_25x_en ? m117_25x_prg_allow  : 1'bZ;
+assign chr_allow_b   = fk23c_en ? fk23c_chr_allow   : mapper117_25x_en ? m117_25x_chr_allow  : 1'bZ;
+assign vram_a10_b    = fk23c_en ? fk23c_a10         : mapper117_25x_en ? m117_25x_a10        : 1'bZ;
+assign vram_ce_b     = fk23c_en ? fk23c_vram_ce     : mapper117_25x_en ? m117_25x_vram_ce    : 1'bZ;
+assign irq_b         = fk23c_en ? fk23c_irq         : mapper117_25x_en ? m117_25x_irq        : 1'bZ;
+assign flags_out_b   = fk23c_en || mapper117_25x_en ? 16'h0008 : 16'hZ;
+assign audio_out_b   = fk23c_en || mapper117_25x_en ? {1'b0, audio_in[15:1]} : 16'hZ;
 
 // This mapper used to be default if no other mapper was found
 // It seems MMC0 is handled by map28. Does it have any purpose?
@@ -339,7 +376,8 @@ MMC2 mmc2(
 wire mmc3_en = me[118] | me[119] | me[47] | me[206] | me[112] | me[88] | me[154] | me[95]
 	| me[76] | me[80] | me[82] | me[207] | me[48] | me[33] | me[37] | me[74] | me[191]
 	| me[192] | me[194] | me[195] | me[196] | me[4] | me[189] | me[268] | me[205] | me[208]
-	| me[45] | me[52];
+	| me[45] | me[52]
+	| me[115] | me[198] | me[199] | me[245] | me[248] | me[249]; // Chinese MMC3 variants
 
 MMC3 mmc3 (
 	.clk        (clk),
@@ -367,6 +405,7 @@ MMC3 mmc3 (
 	.chr_ain_o  (chr_ain_orig),
 	.m2_inv     (cpu_ce),
 	.paused     (paused),
+	.m198_last_bank ({flags[63:60], flags[41:38]}),
 	// savestates
 	.SaveStateBus_Din  (SaveStateBus_Din ), 
 	.SaveStateBus_Adr  (SaveStateBus_Adr ),
@@ -793,7 +832,8 @@ Mapper65 map65(
 // Notes  :                                                                        //
 // Games  : Doraemon, Dragon Power, Sidewinder (145), Taiwan Mahjong 16 (149)      //
 //*********************************************************************************//
-wire mapper66_en = me[11] | me[38] | me[46] | me[86] | me[87] | me[101] | me[140] | me[66] | me[144] | me[145] | me[149];
+wire mapper66_en = me[11] | me[38] | me[46] | me[86] | me[87] | me[101] | me[140] | me[66] | me[144] | me[145] | me[149]
+	| me[177] | me[178] | me[240] | me[241] | me[242]; // Chinese simple multicarts
 Mapper66 map66(
 	.clk        (clk),
 	.ce         (ce),
@@ -2576,7 +2616,7 @@ assign SaveStateBus_Dout  = SaveStateBus_wired_or[ 0] | SaveStateBus_wired_or[ 1
 									  SaveStateBus_wired_or[25] | SaveStateBus_wired_or[26] | SaveStateBus_wired_or[27] | SaveStateBus_wired_or[28] | SaveStateBus_wired_or[29] |
 									  SaveStateBus_wired_or[30] | SaveStateBus_wired_or[31] | SaveStateBus_wired_or[32] | SaveStateBus_wired_or[33] | SaveStateBus_wired_or[34] |
 									  SaveStateBus_wired_or[35] | SaveStateBus_wired_or[36] | SaveStateBus_wired_or[37] | SaveStateBus_wired_or[38] | SaveStateBus_wired_or[39] |
-									  SaveStateBus_wired_or[40];
+									  SaveStateBus_wired_or[40] | SaveStateBus_wired_or[41] | SaveStateBus_wired_or[42];
 
 assign Savestate_MAPRAMReadData = SaveStateRAM_wired_or[0] | SaveStateRAM_wired_or[1] | SaveStateRAM_wired_or[2] | SaveStateRAM_wired_or[3];
 

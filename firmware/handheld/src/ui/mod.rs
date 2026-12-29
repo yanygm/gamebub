@@ -90,7 +90,7 @@ pub enum Message {
         in_game: bool,
     },
     /// Update core file selection list
-    CoreFileSelectList(Vec<(String, bool)>),
+    CoreFileSelectList(crate::core::directory::Directory),
     /// Core file select error
     CoreFileSelectError(String),
     /// Core load error

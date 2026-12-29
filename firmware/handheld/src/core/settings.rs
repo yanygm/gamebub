@@ -143,15 +143,15 @@ impl CoreManager {
             return;
         }
         let text = match self.persist_files(|info| info.save_on_pause) {
-            Ok(saved) if saved.is_empty() => "Nothing saved".to_string(),
+            Ok(saved) if saved.is_empty() => "未保存任何内容".to_string(),
             Ok(saved) => saved
                 .iter()
-                .map(|label| format!("{label} saved"))
+                .map(|label| format!("已保存{label}"))
                 .collect::<Vec<_>>()
-                .join(", "),
+                .join("、"),
             Err(e) => {
                 log::error!("Error saving: {}", e);
-                format!("Save failed: {e}")
+                format!("保存失败：{e}")
             }
         };
         crate::ui::send(crate::ui::Message::Notification(
@@ -173,8 +173,8 @@ impl CoreManager {
         log::info!("{label}: result {value}");
         match result.messages.iter().find(|m| m.value == value) {
             Some(message) => self.format_action_text(&message.text),
-            None if value == 0 => format!("{label}: no answer from the core"),
-            None => format!("{label}: result {value}"),
+            None if value == 0 => format!("{label}：核心未响应"),
+            None => format!("{label}：结果 {value}"),
         }
     }
 
