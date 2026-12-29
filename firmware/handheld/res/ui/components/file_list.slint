@@ -1,4 +1,3 @@
-import { ListView } from "list_view.slint";
 import { Icons } from "../icons.slint";
 
 export enum FileIcon {
@@ -54,14 +53,54 @@ component FileListItem {
     }
 }
 
-component FileListViewBase inherits ListView {
+// Reuse one screen of fixed-height rows. Never create a directory-sized viewport.
+component FileListViewBase inherits Rectangle {
     in property <[FileListEntry]> model;
-    num-items: model.length;
+    in property <bool> wrap: false;
+    out property <int> current-item: -1;
+    private property <int> rows: max(1, floor(self.height / 15px));
+    private property <int> first: 0;
+    private property <int> top: clamp(first, 0, max(0, model.length - rows));
+    out property <length> viewport-y: -top * 15px;
+    out property <length> viewport-height: model.length * 15px;
+    callback current-item-changed(int);
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    clip: true;
 
-    for item[index] in root.model: FileListItem {
-        height: 15px; // N.B. Setting this to self.min-height doesn't work.
-        entry: item;
-        is-selected: index == root.current-item;
+    public pure function has-selection() -> bool {
+        return current-item >= 0 && current-item < model.length;
+    }
+    public function set-current-item(index: int) {
+        if index < 0 || index >= model.length { return; }
+        first = clamp(top, max(0, index - rows + 1), index);
+        if current-item != index {
+            current-item = index;
+            current-item-changed(index);
+        }
+    }
+    changed rows => { set-current-item(current-item); }
+    changed model => { if !has-selection() { first = 0; current-item = -1; } }
+    protected function step(delta: int, cycle: bool) {
+        if model.length == 0 { return; }
+        if !has-selection() {
+            set-current-item(cycle && delta < 0 ? model.length - 1 : 0);
+        } else if cycle {
+            set-current-item(mod(current-item + delta + model.length, model.length));
+        } else {
+            set-current-item(clamp(current-item + delta, 0, model.length - 1));
+        }
+    }
+    public function select-up() { step(-1, wrap); }
+    public function select-down() { step(1, wrap); }
+    public function select-page-up() { step(-rows, false); }
+    public function select-page-down() { step(rows, false); }
+
+    for slot in min(root.rows, root.model.length): FileListItem {
+        x: 0px; y: slot * 15px;
+        width: root.width; height: 15px;
+        entry: root.model[root.top + slot];
+        is-selected: root.top + slot == root.current-item;
     }
 }
 
@@ -69,6 +108,12 @@ export component FileListView inherits FileListViewBase {
     in property <bool> disabled: false;
     callback on-item-selected(/* selected-item */ int);
 
+    // Only throttle page repeats; individual taps always take effect.
+    page-delay := Timer {
+        interval: 120ms;
+        running: false;
+        triggered => { self.running = false; }
+    }
     forward-focus: i-focus-scope;
 
     i-focus-scope := FocusScope {
@@ -84,11 +129,15 @@ export component FileListView inherits FileListViewBase {
             } else if (event.text == "a" && !event.repeat && root.has-selection()) {
                 root.on-item-selected(root.current-item);
                 return accept;
-            } else if (event.text == "l") {
-                root.select-page-up();
-                return accept;
-            } else if (event.text == "r") {
-                root.select-page-down();
+            } else if (event.text == "l" || event.text == "r") {
+                if (!event.repeat || !page-delay.running) {
+                    page-delay.running = true;
+                    if (event.text == "l") {
+                        root.select-page-up();
+                    } else {
+                        root.select-page-down();
+                    }
+                }
                 return accept;
             }
             reject

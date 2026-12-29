@@ -394,14 +394,14 @@ impl UI {
                 }
             });
 
-            // Trigger a timer to wake us up for button repeat events.
-            if let Some(wakeup) = self.button_event_detector.next_wakeup_time() {
-                Timer::single_shot(wakeup.saturating_duration_since(Instant::now()), || ());
-            }
-
             // Sleep until the next animation, timer, or event.
             if !self.window.has_active_animations() {
                 let mut timeout = ::slint::platform::duration_until_next_timer_update();
+                // Wait directly for the next repeat instead of allocating a timer per frame.
+                if let Some(deadline) = self.button_event_detector.next_wakeup_time() {
+                    let delay = deadline.saturating_duration_since(Instant::now());
+                    timeout = Some(timeout.unwrap_or(delay).min(delay));
+                }
                 if self.game_home_since.is_some() {
                     let tick = Duration::from_millis(33);
                     timeout = Some(timeout.unwrap_or(tick).min(tick));
